@@ -260,9 +260,6 @@ def _run_ft(cfg, skip=0):
         raise ValueError("The gradient G must be positive.")
     r = echoes.ft(td, float(params.get("dwellTime", 1.0)), gamma, g, zf)
     z, S = r["z_um"], r["S"]
-    if cfg.get("flip_z"):                         # the file's frequency sign is opposite to this lab's convention (+z = towards the magnet): mirror the axis
-        z, S = -z[::-1], S[::-1]
-        r["z_um"], r["S"] = z, S
     S_fit = S[:, skip:]                           # excluded echoes take no part in the profile, window, fits or noise estimate
     prof = echoes.profile(S_fit)
     z0, z1 = cfg.get("z_min"), cfg.get("z_max")

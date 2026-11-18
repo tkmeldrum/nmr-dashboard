@@ -17,7 +17,7 @@ def box_echoes(z_lo_um, z_hi_um, n_pts=64, n_echo=3, center=33, phase=0.7):
     t = (np.arange(n_pts) - center) * DWELL_US * 1e-6
     z = np.linspace(z_lo_um, z_hi_um, 400)
     f = z * GAMMA * G                      # Hz
-    sig = np.exp(2j * np.pi * np.outer(t, f)).sum(axis=1) * np.exp(1j * phase)
+    sig = np.exp(-2j * np.pi * np.outer(t, f)).sum(axis=1) * np.exp(1j * phase)          # +z (towards the magnet) is at negative frequency, as the instruments store it
     return np.repeat(sig[:, None], n_echo, axis=1)
 
 

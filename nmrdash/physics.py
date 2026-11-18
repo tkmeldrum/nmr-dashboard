@@ -175,8 +175,8 @@ def diffusion_kernel(b, D_grid):
 def z_um_from_frequency(f_hz, gamma_mhz_per_t, gradient_t_per_m_):
     """Position (micrometres) from the offset frequency (Hz) in a static gradient: z = f / (gamma G).
 
-    gamma in MHz/T (gamma / 2 pi) and G in T/m give f / (MHz/m) = micrometres directly. Positive z is positive frequency, i.e. toward
-    the magnet. References: docs/REFERENCES.md (position).
+    gamma in MHz/T (gamma / 2 pi) and G in T/m give f / (MHz/m) = micrometres directly. Positive offset frequency gives positive z here;
+    echoes.ft mirrors the axis so that +z is toward the magnet. References: docs/REFERENCES.md (position).
     """
     return np.asarray(f_hz, float) / (gamma_mhz_per_t * gradient_t_per_m_)
 

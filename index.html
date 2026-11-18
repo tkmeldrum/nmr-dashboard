@@ -92,7 +92,6 @@
         <div class="fields" id="ft-fields">
           <label>Nucleus <select id="ft-nucleus"><option value="1H">¹H (proton)</option><option value="19F">¹⁹F</option></select></label>
           <label>G (T/m) <input type="number" id="ft-G" step="any" min="0" value="23.67"></label>
-          <label title="This lab's convention is + z = towards the magnet. Tick this if a profile comes out mirrored (it depends on how the spectrometer stores the data)."><input type="checkbox" id="ft-flip"> flip z <small>(+z = towards the magnet)</small></label>
           <label>Zero-fill (×2<sup>n</sup>) <input type="number" id="ft-zf" step="1" min="0" max="6" value="4"></label>
           <label>z-window min (µm) <input type="number" id="ft-zmin" step="any" placeholder="auto"></label>
           <label>max (µm) <input type="number" id="ft-zmax" step="any" placeholder="auto"></label>
@@ -102,7 +101,7 @@
           <details class="more"><summary>Show more</summary><div class="more-body"><p id="ft-nucleus-note" class="note"></p>
             <p><strong>What "FT each echo" does.</strong> Each echo is Fourier transformed along its points. In a constant magnetic-field gradient, frequency maps to position,
               so the decay can be analysed at every depth z instead of as one number. The analyses you choose below are then repeated at each position.</p>
-            <p>The window defaults to −200 to +200 µm (+ z = + frequency = closer to the magnet). Clear both ends to use the region where the profile exceeds 10% of its maximum.
+            <p>The window defaults to −200 to +200 µm (+z is always towards the magnet). Clear both ends to use the region where the profile exceeds 10% of its maximum.
               Exponential fits are done every <em>Exp-fit spacing</em> µm (blank = the natural resolution 1/(points × dwell × γG); zero-filling interpolates but adds no resolution).
               The ILT is cheap, so by default it runs at every zero-filled point to match the heat maps. Positions whose signal is below <em>Min signal</em> are not fitted (they would only
               fit noise) and show as gaps. The window-summed decay is also fitted, as a reference.</p></div></details>

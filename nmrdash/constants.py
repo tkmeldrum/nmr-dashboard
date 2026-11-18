@@ -10,7 +10,7 @@ def default_gradient(params):
     """The static gradient to start from for a dataset: this lab's Tecmag magnet (6.59 T/m) or the Kea magnet (23.67 T/m). It is a setting; the file does not hold it."""
     return 6.59 if params.get("source") == "tecmag" else DEFAULT_G_T_PER_M
 DEFAULT_ZERO_FILL = 4                             # FFT length = nextpow2(nrPnts * 2**zf)
-DEFAULT_Z_WINDOW_UM = (-200.0, 200.0)             # sample region; + z = + frequency = closer to the magnet (down)
+DEFAULT_Z_WINDOW_UM = (-200.0, 200.0)             # sample region; +z = towards the magnet (down)
 
 # ASSUMPTION to confirm: b1Freq = 19.44 MHz in acqu.par is the 1H Larmor frequency of this magnet
 # (B0 = 19.44 / 42.577 = 0.4566 T), so 19F would sit at 19.44 * 40.078 / 42.577 = 18.30 MHz.

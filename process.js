@@ -26,7 +26,6 @@ export function initProcessDefaults(raw) {
   if (d) {
     $("ft-nucleus").value = d.nucleus;           // from b1Freq in acqu.par (Kea) or the file header (Tecmag)
     $("ft-G").value = d.G;
-    $("ft-flip").checked = false;
     $("ft-zf").value = d.zero_fill;
     $("ft-nucleus-note").textContent = "Nucleus preset: " + d.nucleus_reason + ".";
   }
@@ -121,7 +120,7 @@ export function readSettings() {
     if (minsig < 0 || minsig > 100) throw new Error("Min signal must be between 0 and 100%.");
     const isp = $("ft-ilt-spacing").value.trim();
     if (isp !== "" && !(+isp > 0)) throw new Error("The ILT map spacing must be positive (or blank for every zero-filled point).");
-    settings.ft = { nucleus: $("ft-nucleus").value, G, flip_z: $("ft-flip").checked, zero_fill: zf,
+    settings.ft = { nucleus: $("ft-nucleus").value, G, zero_fill: zf,
                     z_min: zmin === "" ? null : +zmin, z_max: zmax === "" ? null : +zmax,
                     spacing_um: sp === "" ? null : +sp, ilt_spacing_um: isp === "" ? null : +isp,
                     min_signal_pct: minsig };

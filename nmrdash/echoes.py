@@ -41,7 +41,7 @@ def ft(td, dwell_us, gamma_mhz_per_t, g_t_per_m, zero_fill=4):
     The echo centre (the point where the mean magnitude peaks) is moved to t=0 before the
     FFT, with the zero-filling inserted in the middle, so the spectrum has no linear phase
     ramp across z. Then a zero-order autophase (as in integrate) puts the signal in the real
-    channel. z is in micrometres: z = f / (gamma * G), f over fftshift(fftfreq(nfft, dwell)).
+    channel. z is in micrometres: z = -f / (gamma * G), f over fftshift(fftfreq(nfft, dwell)), so that +z is towards the magnet.
 
     Returns dict: z_um (nz,), S (nz, n_echoes) complex phased, center, nfft, phase_deg.
     """
@@ -52,6 +52,7 @@ def ft(td, dwell_us, gamma_mhz_per_t, g_t_per_m, zero_fill=4):
     arr = np.concatenate([td[center:], np.zeros((nfft - n_pts, n_echo), td.dtype), td[:center]], axis=0)
     S = np.fft.fftshift(np.fft.fft(arr, axis=0), axes=0)
     z_um = physics.z_um_from_frequency(np.fft.fftshift(np.fft.fftfreq(nfft, d=dwell_us * 1e-6)), gamma_mhz_per_t, g_t_per_m)
+    z_um, S = -z_um[::-1], S[::-1]                # the lab's convention is +z = towards the magnet: the acquired frequency axis runs the other way (confirmed on Kea and Tecmag data)
     phase_deg = 0.0
     if np.iscomplexobj(S):
         theta = -np.angle(S.sum())

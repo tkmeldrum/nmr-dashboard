@@ -49,7 +49,7 @@ async function apply(out) {
       pick("echo", s.echo);
       if (s.ft) {
         if (s.ft.nucleus) set("ft-nucleus", s.ft.nucleus);
-        set("ft-G", s.ft.G); set("ft-flip", !!s.ft.flip_z); set("ft-zf", s.ft.zero_fill); set("ft-zmin", s.ft.z_min); set("ft-zmax", s.ft.z_max);
+        set("ft-G", s.ft.G); set("ft-zf", s.ft.zero_fill); set("ft-zmin", s.ft.z_min); set("ft-zmax", s.ft.z_max);
         set("ft-spacing", s.ft.spacing_um); set("ft-ilt-spacing", s.ft.ilt_spacing_um); set("ft-minsig", s.ft.min_signal_pct);
       }
       set("me-enabled", s.multiexp.enabled);

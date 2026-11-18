@@ -74,10 +74,9 @@ SPEC = {
     ],
     "ft": [
         ("nucleus", AUTO, "\"1H\", \"19F\" or \"auto\" (chosen from b1Freq in acqu.par).", _one_of(AUTO, "1H", "19F")),
-        ("flip_z", False, "Mirror the position axis. This lab's convention is + z = towards the magnet; set true if a profile comes out reversed (the sign of the frequency axis depends on how the spectrometer stores the data).", _boolean),
         ("G", AUTO, "Static field gradient, T/m (the same quantity as t2d.gradient). \"auto\" = 23.67 for Kea data, 6.59 for Tecmag data (the magnets of this lab).", _auto_or(_number(0, lo_open=True))),
         ("zero_fill", 4, "FFT length is the next power of two above points x 2^zero_fill.", _integer(0, 6)),
-        ("z_min", -200.0, "Sample window, micrometres (+ z = + frequency = closer to the magnet). \"auto\" for both = where the\n# profile exceeds 10% of its maximum.", _auto_or(_number())),
+        ("z_min", -200.0, "Sample window, micrometres (+z is always towards the magnet). \"auto\" for both = where the\n# profile exceeds 10% of its maximum.", _auto_or(_number())),
         ("z_max", 200.0, "", _auto_or(_number())),
         ("spacing_um", AUTO, "Spacing of the exponential fits across the window; \"auto\" = the natural resolution 1/(points x dwell x gamma G).", _auto_or(_number(0, lo_open=True))),
         ("ilt_spacing_um", AUTO, "Spacing of the ILT map; \"auto\" = every zero-filled FFT point.", _auto_or(_number(0, lo_open=True))),
@@ -215,6 +214,9 @@ def _validate_figures(vals):
     return out
 
 
+RETIRED = {("ft", "flip_z")}                  # +z is always towards the magnet now (echoes.ft), so there is nothing to set
+
+
 def validate(params):
     """Fill defaults and check every value; raises ValueError naming the section.key at fault."""
     out = defaults()
@@ -228,6 +230,8 @@ def validate(params):
             raise ValueError(f"[{sec}] must be a table")
         known = {k for k, *_ in SPEC[sec]}
         for k, v in vals.items():
+            if (sec, k) in RETIRED:               # settings that no longer exist; params files written by older versions still carry them
+                continue
             if k not in known:
                 raise ValueError(f"unknown setting {sec}.{k}; the settings in [{sec}] are: " + ", ".join(sorted(known)))
             out[sec][k] = v
@@ -291,7 +295,7 @@ def to_settings(params, echo_times_s, default_nucleus="1H", default_gradient=con
     settings = {
         "exclude_first": p["processing"]["exclude_first"],
         "echo": p["processing"]["echo"],
-        "ft": {"nucleus": default_nucleus if ft["nucleus"] == AUTO else ft["nucleus"], "G": default_gradient if ft["G"] == AUTO else ft["G"], "flip_z": ft["flip_z"], "zero_fill": ft["zero_fill"],
+        "ft": {"nucleus": default_nucleus if ft["nucleus"] == AUTO else ft["nucleus"], "G": default_gradient if ft["G"] == AUTO else ft["G"], "zero_fill": ft["zero_fill"],
                "z_min": nz(ft["z_min"]), "z_max": nz(ft["z_max"]), "spacing_um": nz(ft["spacing_um"]),
                "ilt_spacing_um": nz(ft["ilt_spacing_um"]), "min_signal_pct": ft["min_signal_pct"]},
         "multiexp": {"enabled": me["enabled"], "n": me["n"], "offset": me["offset"], "ci_level": un["ci_level"], "compare": me["compare"]},
@@ -378,7 +382,7 @@ def from_settings(settings, options=None, base=None):
     p["processing"]["echo"] = settings.get("echo", "integrate")
     ft = settings.get("ft") or {}
     if ft:
-        p["ft"].update({"nucleus": ft.get("nucleus", AUTO), "flip_z": bool(ft.get("flip_z", False)), "G": ft.get("G", constants.DEFAULT_G_T_PER_M), "zero_fill": ft.get("zero_fill", 4),
+        p["ft"].update({"nucleus": ft.get("nucleus", AUTO), "G": ft.get("G", constants.DEFAULT_G_T_PER_M), "zero_fill": ft.get("zero_fill", 4),
                         "z_min": AUTO if ft.get("z_min") is None else ft["z_min"], "z_max": AUTO if ft.get("z_max") is None else ft["z_max"],
                         "spacing_um": AUTO if ft.get("spacing_um") is None else ft["spacing_um"],
                         "ilt_spacing_um": AUTO if ft.get("ilt_spacing_um") is None else ft["ilt_spacing_um"],

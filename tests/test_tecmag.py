@@ -347,25 +347,25 @@ def test_the_first_echo_amplitude_needs_an_echo_train_per_delay():
         process({**T1_FIT, "t1_amplitude": "first"})
 
 
-def test_flip_z_mirrors_the_position_axis_and_the_profile(tmp_path):
+def test_z_axis_always_points_towards_the_magnet_and_an_old_flip_z_setting_is_ignored(tmp_path):
+    from nmrdash import params as P
     tecmag_variant(tmp_path / "t.tnt", "cpmg", layers_um=((216.0, 431.0),), T2_s=(0.02,), fraction=(1.0,))
     load(tmp_path / "t.tnt")
     ft = {"nucleus": "1H", "G": 6.59, "zero_fill": 4, "z_min": None, "z_max": None}
     a = process({**CPMG_FIT, "echo": "ft", "ft": ft})["ft"]
-    b = process({**CPMG_FIT, "echo": "ft", "ft": {**ft, "flip_z": True}})["ft"]
-    za, pa, zb, pb = (np.array(x) for x in (a["z_um"], a["profile"], b["z_um"], b["profile"]))
-    assert np.allclose(zb, -za[::-1]) and np.allclose(pb, pa[::-1])
-    assert (za * pa).sum() > 0 > (zb * pb).sum()                                                    # the layer is on the + side, then on the - side
+    z, prof = np.array(a["z_um"]), np.array(a["profile"])
+    assert (z * prof).sum() > 0                                                                # the layer is on the + side (towards the magnet); there is no flip to turn on
+    assert "flip_z" not in P.defaults()["ft"]
+    assert "flip_z" not in P.validate({"ft": {"flip_z": True}})["ft"]                          # an old params file still loads
 
 
 def test_the_new_options_travel_through_the_params_file():
     from nmrdash import params as P
     p = P.defaults()
-    assert p["t1"]["amplitude"] == "sum" and p["ft"]["flip_z"] is False
-    p["t1"]["amplitude"], p["ft"]["flip_z"], p["processing"]["echo"] = "first", True, "ft"
-    assert P.to_settings_t1(p)[0]["t1_amplitude"] == "first" and P.to_settings(p, [1e-3, 2e-3])[0]["ft"]["flip_z"] is True
+    assert p["t1"]["amplitude"] == "sum"
+    p["t1"]["amplitude"], p["processing"]["echo"] = "first", "ft"
+    assert P.to_settings_t1(p)[0]["t1_amplitude"] == "first"
     assert P.from_settings(P.to_settings_t1(p)[0], P.to_settings_t1(p)[1])["t1"]["amplitude"] == "first"
-    assert P.from_settings(*P.to_settings(p, [1e-3, 2e-3]))["ft"]["flip_z"] is True
     with pytest.raises(ValueError, match="t1.amplitude"):
         P.validate({"t1": {"amplitude": "second"}})
 

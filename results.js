@@ -68,7 +68,7 @@ function renderFt(r) {
   const t = r.decay.t, h = f.heat;
   const base2 = baseLayout("Echo magnitude after FT", "Echo time (s)", "z (µm)");
   Plotly.react("plot-ftmap", [{ type: "heatmap", z: h.mag, x: h.echo_idx.map((i) => t[i]), y: h.z_um, colorscale: "Viridis", colorbar: { title: "|S|" }, zsmooth: false }],
-    { ...base2, yaxis: { ...base2.yaxis, range: [w1, w0] } }, CFG);            // + z (+ frequency) points down, toward the magnet
+    { ...base2, yaxis: { ...base2.yaxis, range: [w1, w0] } }, CFG);            // +z points down, toward the magnet
   $("ftmap-note").textContent = `Full zero-filled grid (${f.nfft} points, Δz = ${fmt(f.zf_step_um)} µm); natural resolution ${fmt(f.resolution_um)} µm; + z is down.`;
 }
 

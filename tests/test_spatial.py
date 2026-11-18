@@ -18,7 +18,7 @@ def two_zone_dataset(noise=0.0, n_echo=128, dt=2e-4, n_pts=64, center=33):
     z = np.linspace(-100, 100, 400)
     T2 = np.where(z < 0, 0.010, 0.040)
     f = z * GAMMA * G
-    carrier = np.exp(2j * np.pi * np.outer(t, f))                      # (pts, z)
+    carrier = np.exp(-2j * np.pi * np.outer(t, f))                     # (pts, z); +z (towards the magnet) is at negative frequency, as the instruments store it
     decay = np.exp(-np.outer(z * 0 + 1, t_echo) / T2[:, None])         # (z, echoes)
     td = carrier @ decay
     rng = np.random.default_rng(3)

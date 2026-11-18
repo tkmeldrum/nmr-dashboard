@@ -67,7 +67,7 @@ Browser checks without a local browser: `tools/browser_harness.py` (see §6).
 *Scientific choices*
 - **Units:** times in seconds; D in m²/s (the solver works on D×10⁹ and b×10⁻⁹ internally, converted back). Value ± uncertainty pairs share one exponent.
 - **The sequence name decides the analysis** (CPMG → decay/ILT/FT; T1Sat → saturation recovery, no ILT; SSE-T2 → T₂–D).
-- **FT conventions:** z = f/(γG); +z is +frequency, toward the magnet (down); echo centre moved to t = 0 with zero-fill in the middle; per-position zero-order phase.
+- **FT conventions:** z = −f/(γG) (echoes.ft mirrors the FFT axis; there is no flip setting); +z is always toward the magnet (down); echo centre moved to t = 0 with zero-fill in the middle; per-position zero-order phase.
 - **Gradient G = 23.67 T/m** (Tyler's value), one constant for the FT axis and the diffusion weighting, user-adjustable.
 - **b-values are calculated** from G, Δ and τ: b = (γG)²τ²(Δ + 2τ/3). Kea's axis files are only a cross-check (shape and scale; they imply G = 23.49 T/m from `gradient = 1000` kHz/mm). The echo time does not enter b.
 - **T1 recovery keeps an offset by default** (RMSE 38 vs 305 without it on the samples). One component by default, two on request. No ILT for T1.
@@ -162,8 +162,7 @@ Kea's vocabulary, the echo array, the T1 curve, the T₂–D matrix), so everyth
   each `EchoAcqTime` long, with dead time between. The stimulated echo is left out (Kea convention: the first echo is at one echo time). Echo centres sit mid-window in all six files.
 - Delay tables (the T1 recovery delays, the T₂–D encoding delays τ) are lists of numbers **in microseconds** attached to a delay cell of the Delay row (the reader keeps which table each cell uses). The delay between pulse centres is the table value plus the
   pulse width; for T₂–D the stored `DELTA` is already centre to centre. (Confirmed by Tyler 2026-10-20: the table values are µs and the gap between pulse edges, so τ = table + pw. The gradient of the Tecmag magnet is 6.59 T/m.)
-- Data are conjugated on reading (re − i·im), as `readTecmag_new.m` does. The lab's convention is **+z = towards the magnet** for every instrument; whether the Tecmag data come out that way is not verified (no sample at a known position yet), so the
-  FT settings have a "flip z" checkbox (`ft.flip_z` in the params file) that mirrors the axis. If a profile looks reversed, tick it, and make it the default for Tecmag data.
+- Data are conjugated on reading (re − i·im), as `readTecmag_new.m` does. The lab's convention is **+z = towards the magnet** for every instrument; Tyler confirmed (2026-11-18) that the FFT axis has to be mirrored for both Kea and Tecmag data, so `echoes.ft` always mirrors it and there is no flip setting (an old `ft.flip_z` in a params file is ignored).
 - Sequences are recognised by the sequence file name TNMR stores (`CPMG…`, `T1_Saturation…`, `StimEchoDiffusion…`); anything else (e.g. a plain diffusion series, `SEDiff…`) is declined with that name in the message.
 - The gradient is not in the file: the default is 6.59 T/m for Tecmag data (23.67 T/m for Kea), a setting like any other. The nucleus comes from the header (`H1`), not from a frequency lookup.
 - The experiment date stored in the file is used as the time stamp (file times change when files are copied). A date before 2000 or in the future is flagged for the user, never corrected.

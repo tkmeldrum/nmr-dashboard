@@ -105,7 +105,7 @@ def cpmg_echoes(noise, rng, c=None):
         z = np.linspace(z0, z1, 151) * 1e-6
         rho = w / z.size
         f = gamma_hz_per_t * c.get("G_t_per_m", physics.DEFAULT_GRADIENT_T_PER_M) * z                          # Hz
-        shape = np.exp(2j * np.pi * np.outer(t_pt, f)).sum(axis=1) * rho                  # (n_pts,)
+        shape = np.exp(-2j * np.pi * np.outer(t_pt, f)).sum(axis=1) * rho                 # (n_pts,); the instruments store +z (towards the magnet) at negative frequency, and so does this
         td += np.outer(shape, np.exp(-te / T2))
     td *= 3000.0 * np.exp(1j * np.radians(c["phase_deg"]))
     if noise:

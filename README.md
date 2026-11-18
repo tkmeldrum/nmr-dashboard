@@ -81,7 +81,7 @@ unit handling, the summaries and the interface are new. Files read: `acqu.par`, 
 | Step | Details |
 |---|---|
 | Integrate | zero-order autophase, then sum all points of every echo (`nmrdash/echoes.py`; matches `kea_io.prepare_t2_data`) |
-| FT | echo centre moved to t = 0, zero-filling inserted in the middle (no phase ramp), FFT, autophase; z = f / (γ·G) in µm; + z = + frequency = closer to the magnet (down); the echo map's z axis is flipped to match |
+| FT | echo centre moved to t = 0, zero-filling inserted in the middle (no phase ramp), FFT, autophase; z = −f / (γ·G) in µm, so that +z is always towards the magnet (down); the echo map's z axis is flipped to match |
 | Multi-exponential | `Σ Aᵢ exp(−t/T₂,ᵢ) [+ c]`, multi-start least squares, components sorted fast→slow, Student-t intervals from the covariance, delta-method errors for fractions and mean T₂, AIC/BIC model comparison, warnings for unresolved components (`nmrdash/multiexp.py`) |
 | ILT | regularised NNLS, a copy of `MeldrumLabCode/pythonic/run_1dilt.py` (`nmrdash/ilt.py`); peak summary and optional α sweep in `ilt_tools.py`; max grid points is user-set (default 100, never more than the echo count) |
 | Per-position fits | `nmrdash/spatial.py`: exponential fits at the natural resolution by default, ILT at every zero-filled point so the heat map is smooth; positions below a signal threshold (default 5% of the profile maximum) are skipped; ILT peaks are found on the position-summed spectrum and followed as bands |
