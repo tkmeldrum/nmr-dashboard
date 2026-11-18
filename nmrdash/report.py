@@ -20,6 +20,7 @@ CONTENT_H = PAGE_H - 2 * MARGIN - FOOTER_H
 MAX_PAGES = 4
 FIG_DPI = 170
 SIZES = {"title": 17, "h2": 11.5, "para": 8.6, "note": 7.8, "table": 8.0, "footer": 7.2}
+LOGO_H = 0.5                                 # inches; sits in the top margin, right-aligned with the content
 INK, MUTED, RULE, SHADE, WARN = "#1a1a1a", "#5a6270", "#c9ced6", "#f1f3f6", "#b45309"
 
 
@@ -148,6 +149,11 @@ def fit(blocks, max_pages=MAX_PAGES):
 
 # ── drawing ──────────────────────────────────────────────────────────────────
 
+def _logo():
+    from ._logo import LOGO_PNG_B64
+    return _png_b64(LOGO_PNG_B64)
+
+
 def render(pages, scale, footer_left, footer_id):
     import matplotlib
     matplotlib.use("Agg")
@@ -155,6 +161,8 @@ def render(pages, scale, footer_left, footer_id):
     from matplotlib.backends.backend_pdf import PdfPages
     from matplotlib.patches import Rectangle
     buf = io.BytesIO()
+    logo = _logo()
+    logo_w = LOGO_H * logo.shape[1] / logo.shape[0]
     with plt.rc_context({"pdf.fonttype": 42, "font.family": "DejaVu Sans"}):
         with PdfPages(buf, metadata={"Title": footer_id, "Creator": "nmrdash"}) as pdf:
             for n, blocks in enumerate(pages, 1):
@@ -163,6 +171,7 @@ def render(pages, scale, footer_left, footer_id):
                 ax.set_xlim(0, PAGE_W)
                 ax.set_ylim(PAGE_H, 0)
                 ax.axis("off")
+                ax.imshow(logo, extent=(PAGE_W - MARGIN - logo_w, PAGE_W - MARGIN, 0.12 + LOGO_H, 0.12), interpolation="antialiased", aspect="auto", zorder=1)
                 y = MARGIN
                 T = lambda x, yy, s, size, color=INK, weight="normal", ha="left": ax.text(x, yy, s, fontsize=size, color=color, fontweight=weight, ha=ha, va="top")
                 for b in blocks:
