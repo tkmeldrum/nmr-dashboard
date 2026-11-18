@@ -18,6 +18,18 @@ def _num(v):
     return repr(float(v)) if isinstance(v, float) else v
 
 
+def pct_error(v, se):
+    """Relative standard error in percent, 100 * se / |value|; None when either is missing or the value is zero."""
+    if v is None or se is None:
+        return None
+    try:
+        if not (math.isfinite(v) and math.isfinite(se)) or v == 0:
+            return None
+    except TypeError:
+        return None
+    return 100.0 * se / abs(v)
+
+
 def write_csv(path, header, rows):
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
@@ -60,9 +72,9 @@ def _t2d_model_tables(res, out):
     m = (res.get("t2d") or {}).get("model")
     if not m:
         return
-    out("t2d_model_populations.csv", ["population", "T2_s", "T2_se", "T2_ci_lo", "T2_ci_hi", "D_m2s", "D_se", "D_ci_lo", "D_ci_hi", "amplitude", "amplitude_se",
+    out("t2d_model_populations.csv", ["population", "T2_s", "T2_se", "T2_pct_error", "T2_ci_lo", "T2_ci_hi", "D_m2s", "D_se", "D_pct_error", "D_ci_lo", "D_ci_hi", "amplitude", "amplitude_se", "amplitude_pct_error",
                                       "fraction", "fraction_se", "supported_by_data", "D_at_limit", "T2_at_limit"],
-        [[i + 1, p["T2"], p["T2_se"], p["T2_ci"][0], p["T2_ci"][1], p["D"], p["D_se"], p["D_ci"][0], p["D_ci"][1], p["A"], p["A_se"], p["fraction"], p["fraction_se"],
+        [[i + 1, p["T2"], p["T2_se"], pct_error(p["T2"], p["T2_se"]), p["T2_ci"][0], p["T2_ci"][1], p["D"], p["D_se"], pct_error(p["D"], p["D_se"]), p["D_ci"][0], p["D_ci"][1], p["A"], p["A_se"], pct_error(p["A"], p["A_se"]), p["fraction"], p["fraction_se"],
           int(p["supported"]), p["D_at_limit"] or "", p["T2_at_limit"] or ""] for i, p in enumerate(m["populations"])])
     out("t2d_model_comparison.csv", ["populations", "parameters", "rss", "chi2_per_point", "delta_aic", "delta_bic"],
         [[c["k"], c["n_params"], c["rss"], c["chi2_per_point"], c["d_aic"], c["d_bic"]] for c in m["comparison"]])
@@ -109,11 +121,12 @@ def _decay_tables(d, res, out):
     if me:
         lvl = round(100 * me["ci_level"])
         out("multiexp_components.csv",
-            ["component", f"{lab}_s", f"{lab}_se", f"{lab}_ci{lvl}_lo", f"{lab}_ci{lvl}_hi", "amplitude", "amplitude_se", f"amplitude_ci{lvl}_lo", f"amplitude_ci{lvl}_hi", "fraction", "fraction_se"],
-            [[i + 1, c["T2"], c["T2_se"], c["T2_ci"][0], c["T2_ci"][1], c["A"], c["A_se"], c["A_ci"][0], c["A_ci"][1], c["fraction"], c["fraction_se"]]
+            ["component", f"{lab}_s", f"{lab}_se", f"{lab}_pct_error", f"{lab}_ci{lvl}_lo", f"{lab}_ci{lvl}_hi", "amplitude", "amplitude_se", "amplitude_pct_error", f"amplitude_ci{lvl}_lo", f"amplitude_ci{lvl}_hi", "fraction", "fraction_se"],
+            [[i + 1, c["T2"], c["T2_se"], pct_error(c["T2"], c["T2_se"]), c["T2_ci"][0], c["T2_ci"][1], c["A"], c["A_se"], pct_error(c["A"], c["A_se"]), c["A_ci"][0], c["A_ci"][1], c["fraction"], c["fraction_se"]]
              for i, c in enumerate(me["components"])])
         q = [("n_components", me["n"]), ("offset_fitted", int(me["offset"])), ("offset", me["offset_value"]), ("offset_se", me["offset_se"]),
-             ("total_amplitude", me["total_amplitude"]), ("total_amplitude_se", me["total_amplitude_se"]), (f"mean_{lab}_s", me["mean_T2"]), (f"mean_{lab}_se", me["mean_T2_se"]),
+             ("total_amplitude", me["total_amplitude"]), ("total_amplitude_se", me["total_amplitude_se"]), ("total_amplitude_pct_error", pct_error(me["total_amplitude"], me["total_amplitude_se"])),
+             (f"mean_{lab}_s", me["mean_T2"]), (f"mean_{lab}_se", me["mean_T2_se"]), (f"mean_{lab}_pct_error", pct_error(me["mean_T2"], me["mean_T2_se"])),
              ("rss", me["rss"]), ("mse", me["mse"]), ("rmse", me["rmse"]), ("residual_sd", me["resid_sd"]), ("signal_range", me["signal_range"]),
              ("residual_sd_over_signal_range", me["resid_sd_over_amp"]), ("noise_sigma", me["noise_sigma"]), ("reduced_chi2", me["chi2_red"]),
              ("r2", me["r2"]), ("aic", me["aic"]), ("bic", me["bic"]), ("degrees_of_freedom", me["dof"]), ("ci_level", me["ci_level"])]
@@ -139,11 +152,11 @@ def _decay_tables(d, res, out):
         if m:
             n = m["n"]
             head = ["z_um", "fitted"] + [f"T2_{i + 1}_s" for i in range(n)] + [f"T2_{i + 1}_se" for i in range(n)] + [f"A_{i + 1}" for i in range(n)] + \
-                   [f"A_{i + 1}_se" for i in range(n)] + [f"fraction_{i + 1}" for i in range(n)] + ["mean_T2_s", "mean_T2_se", "total_amplitude", "rmse", "reduced_chi2", "flagged"]
+                   [f"A_{i + 1}_se" for i in range(n)] + [f"T2_{i + 1}_pct_error" for i in range(n)] + [f"A_{i + 1}_pct_error" for i in range(n)] + [f"fraction_{i + 1}" for i in range(n)] + ["mean_T2_s", "mean_T2_se", "total_amplitude", "rmse", "reduced_chi2", "flagged"]
             rows = []
             for i, z in enumerate(m["z_um"]):
                 rows.append([z, int(m["ok"][i])] + [m["T2"][k][i] for k in range(n)] + [m["T2_se"][k][i] for k in range(n)] + [m["A"][k][i] for k in range(n)] +
-                            [m["A_se"][k][i] for k in range(n)] + [m["fraction"][k][i] for k in range(n)] +
+                            [m["A_se"][k][i] for k in range(n)] + [pct_error(m["T2"][k][i], m["T2_se"][k][i]) for k in range(n)] + [pct_error(m["A"][k][i], m["A_se"][k][i]) for k in range(n)] + [m["fraction"][k][i] for k in range(n)] +
                             [m["mean_T2"][i], m["mean_T2_se"][i], m["total_amplitude"][i], m["rmse"][i], m["chi2_red"][i], int(m["flag"][i])])
             out("spatial_multiexp.csv", head, rows)
         m = sp.get("ilt")

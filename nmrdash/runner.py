@@ -298,8 +298,9 @@ def write_batch(bdir, rows, p, params_text, params_path, command, root, t0):
     head = ["dataset", "kind"] + (["record", "array_value"] if arrayed else []) + ["timestamp_utc", "timestamp_local", "elapsed_min", "status", "reason", "mode", "n_echoes", "excluded_first", "echo_time_us", "seconds", "output_dir"]
     for lab, _ in fams:
         for k in range(1, maxn[lab] + 1):
-            head += [f"{lab}_{k}_s", f"{lab}_{k}_se", f"amplitude_{k}" if lab == "T2" else f"T1_amplitude_{k}", f"fraction_{k}" if lab == "T2" else f"T1_fraction_{k}"]
-    head += ["offset", "mean_T2_s", "mean_T2_se"] + (["mean_T1_s", "mean_T1_se"] if has["T1"] else [])
+            amp = f"amplitude_{k}" if lab == "T2" else f"T1_amplitude_{k}"
+            head += [f"{lab}_{k}_s", f"{lab}_{k}_se", f"{lab}_{k}_pct_error", amp, f"{amp}_se", f"{amp}_pct_error", f"fraction_{k}" if lab == "T2" else f"T1_fraction_{k}"]
+    head += ["offset", "mean_T2_s", "mean_T2_se", "mean_T2_pct_error"] + (["mean_T1_s", "mean_T1_se", "mean_T1_pct_error"] if has["T1"] else [])
     head += ["total_amplitude", "reduced_chi2", "residual_sd_over_signal_range", "noise_sigma", "ilt_alpha"]
     head += [f"ilt_peak{k}_{q}" for k in (1, 2, 3) for q in ("T2_s", "fraction")]
     has_t2d = any(r.get("kind") == "t2d" for r in rows)
@@ -309,7 +310,7 @@ def write_batch(bdir, rows, p, params_text, params_path, command, root, t0):
     if maxk:
         head += ["t2d_model_populations", "t2d_model_chi2_per_point"]
         for k in range(1, maxk + 1):
-            head += [f"t2d_pop{k}_T2_s", f"t2d_pop{k}_T2_se", f"t2d_pop{k}_D_m2s", f"t2d_pop{k}_D_se", f"t2d_pop{k}_fraction", f"t2d_pop{k}_fraction_se"]
+            head += [f"t2d_pop{k}_T2_s", f"t2d_pop{k}_T2_se", f"t2d_pop{k}_T2_pct_error", f"t2d_pop{k}_D_m2s", f"t2d_pop{k}_D_se", f"t2d_pop{k}_D_pct_error", f"t2d_pop{k}_fraction", f"t2d_pop{k}_fraction_se"]
     head += ["warnings"]
     table = []
     for r in rows:
@@ -319,12 +320,12 @@ def write_batch(bdir, rows, p, params_text, params_path, command, root, t0):
         for lab, kind in fams:
             for k in range(maxn[lab]):
                 c = me["components"][k] if (me and r.get("kind") == kind and k < len(me["components"])) else None
-                line += [c["T2"], c["T2_se"], c["A"], c["fraction"]] if c else [None] * 4
+                line += [c["T2"], c["T2_se"], outputs.pct_error(c["T2"], c["T2_se"]), c["A"], c["A_se"], outputs.pct_error(c["A"], c["A_se"]), c["fraction"]] if c else [None] * 7
         t1row = r.get("kind") == "t1"
         line += [me["offset"] if me else None]
-        line += [me["mean_T2"], me["mean_T2_se"]] if (me and not t1row) else [None, None]
+        line += [me["mean_T2"], me["mean_T2_se"], outputs.pct_error(me["mean_T2"], me["mean_T2_se"])] if (me and not t1row) else [None] * 3
         if has["T1"]:
-            line += [me["mean_T2"], me["mean_T2_se"]] if (me and t1row) else [None, None]
+            line += [me["mean_T2"], me["mean_T2_se"], outputs.pct_error(me["mean_T2"], me["mean_T2_se"])] if (me and t1row) else [None] * 3
         line += [me["total_amplitude"], me["chi2_red"], me["resid_sd_over_amp"]] if me else [None] * 3
         line += [res.get("noise_sigma"), il["alpha"] if il else None]
         for k in range(3):
@@ -341,7 +342,7 @@ def write_batch(bdir, rows, p, params_text, params_path, command, root, t0):
             line += [tm["K"], tm["chi2_per_point"]] if tm else [None, None]
             for k in range(maxk):
                 pp = tm["populations"][k] if tm and k < len(tm["populations"]) else None
-                line += [pp["T2"], pp["T2_se"], pp["D"], pp["D_se"], pp["fraction"], pp["fraction_se"]] if pp else [None] * 6
+                line += [pp["T2"], pp["T2_se"], outputs.pct_error(pp["T2"], pp["T2_se"]), pp["D"], pp["D_se"], outputs.pct_error(pp["D"], pp["D_se"]), pp["fraction"], pp["fraction_se"]] if pp else [None] * 8
         line.append("; ".join(r.get("warnings", [])))
         table.append(line)
     outputs.write_csv(bdir / "batch_summary.csv", head, table)
