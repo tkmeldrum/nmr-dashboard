@@ -340,6 +340,36 @@ function renderMultiexp(r) {
       c.resid_sd_over_amp === null ? "—" : pct(c.resid_sd_over_amp, 2), c.chi2_red === null ? "—" : fmt(c.chi2_red),
       d1(c.d_aic), d1(c.d_bic),
       [c.n === me.n ? "shown above" : "", c.n === best ? "lowest BIC" : ""].filter(Boolean).join(", ")]));
+  const hasComps = r.multiexp.comparison.length > 1 && r.multiexp.comparison[0].components;
+  ["me-models-head", "me-models-note"].forEach((id) => { $(id).hidden = !hasComps; });
+  $("me-models-table").parentElement.hidden = !hasComps;
+  if (hasComps) renderModelsTable(r, S);
+}
+
+// every model's components side by side: the lowest-BIC model highlighted, flagged components in orange
+function renderModelsTable(r, sym) {
+  const el = $("me-models-table");
+  const cmp = r.multiexp.comparison;
+  const ci = (v, lo, hi, f) => `${f(v)} [${f(lo)}, ${f(hi)}]`;
+  const rows = [], meta = [];
+  cmp.forEach((m) => {
+    const label = `${m.n}-exp${m.n === r.multiexp.recommended_n ? " ★" : ""}${m.n === r.multiexp.selected.n ? " (shown above)" : ""}`;
+    const lines = m.components.map((c, i) => ({
+      first: i === 0, cells: [String(i + 1), ci(c.T2, c.T2_ci[0], c.T2_ci[1], fmtSci), ci(c.A, c.A_ci[0], c.A_ci[1], fmt), pct(c.fraction, 0),
+        (() => { const fl = [...c.flags, ...(i === 0 ? m.model_flags : [])]; return fl.length ? "⚠ " + fl.join("; ") : ""; })()],
+    }));
+    if (m.offset_value !== null) lines.push({ first: false, cells: ["offset", "—", fmt(m.offset_value), "—", ""] });
+    lines.forEach((l) => {
+      rows.push([l.first ? label : "", l.first ? d1(m.d_bic) : "", ...l.cells]);
+      meta.push({ best: m.n === r.multiexp.recommended_n, groupStart: l.first });
+    });
+  });
+  table(el, ["Model", "ΔBIC", "#", `${sym} (s) [interval]`, "Amplitude [interval]", "Fraction", "Flags"], rows);
+  [...el.querySelectorAll("tr")].slice(1).forEach((tr, i) => {
+    tr.classList.toggle("best", meta[i].best);
+    tr.classList.toggle("group-start", meta[i].groupStart);
+    if (tr.lastChild.textContent) tr.lastChild.classList.add("flag");
+  });
 }
 
 function renderIlt(r) {

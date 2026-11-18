@@ -457,6 +457,9 @@ python process_nmr.py DATA_ROOT --batch      # every dataset under a folder</pre
       <p id="quality-note" class="note"></p>
       <h4>Model comparison</h4>
       <div class="table-wrap"><table id="me-compare-table" class="grid"></table></div>
+      <h4 id="me-models-head">All models, component by component</h4>
+      <p id="me-models-note" class="note">★ = lowest BIC. A ⚠ flag marks an interval that includes 0 (a negative lower end means the component may not be real), a value at the fit bound, or parameters that trade off against each other (a degeneracy).</p>
+      <div class="table-wrap"><table id="me-models-table" class="grid models"></table></div>
       <details class="more"><summary>Show more</summary><div class="more-body"><p>AIC and BIC are only meaningful as <em>differences</em> between models fitted to the same data, so the table shows ΔAIC and ΔBIC relative to the best model (0 = best; a ΔBIC above ~10 is strong evidence against that model).
         RSS and MSE scale with the signal amplitude (and RSS with the number of data points); residual SD / amplitude and reduced χ² do not.</p></div></details>
     </details>

@@ -173,11 +173,24 @@ def fit(t, y, n, offset=True, ci_level=0.95, seed=0, n_starts=N_STARTS, sigma=No
                 warnings.append(f"The {sym} of component {i + 1} is poorly determined (its confidence interval includes 0).")
     comps = []
     for i in range(n):
+        flags = []
+        if not finite:
+            flags.append("uncertainty not estimable")
+        else:
+            if T[i] - tcrit * se[2 * i + 1] <= 0:
+                flags.append(f"{sym} CI includes 0")
+            if A[i] - tcrit * se[2 * i] <= 0:
+                flags.append("amplitude CI includes 0")
+        if T[i] <= lo_T * 1.01:
+            flags.append(f"{sym} at lower bound")
+        if T[i] >= hi_T * 0.99:
+            flags.append(f"{sym} at upper bound")
         comps.append({
             "T2": T[i], "T2_se": se[2 * i + 1], "T2_ci": [T[i] - tcrit * se[2 * i + 1], T[i] + tcrit * se[2 * i + 1]],
             "A": A[i], "A_se": se[2 * i], "A_ci": [A[i] - tcrit * se[2 * i], A[i] + tcrit * se[2 * i]],
-            "fraction": d0[2 + i], "fraction_se": d_se[2 + i],
+            "fraction": d0[2 + i], "fraction_se": d_se[2 + i], "flags": flags,
         })
+    model_flags = [f"parameters trade off (correlation {corr['r']:.2f}: {corr['a']} vs {corr['b']})"] if corr and corr["r"] >= CORRELATION_WARNING else []
     t_dense = np.linspace(0, t[-1], 400)
     ss_tot = float(np.sum((y - y.mean()) ** 2))
     # Denominator for the normalised residual: the fitted signal's range over the sampled echoes. Unlike the sum
@@ -203,7 +216,7 @@ def fit(t, y, n, offset=True, ci_level=0.95, seed=0, n_starts=N_STARTS, sigma=No
         "n_params": k,
         "fit": model(t, p, n, offset, kind), "resid": y - model(t, p, n, offset, kind),
         "t_dense": t_dense, "fit_dense": model(t_dense, p, n, offset, kind),
-        "warnings": warnings, "unsupported": [i + 1 for i in unsupported], "max_correlation": corr,
+        "warnings": warnings, "unsupported": [i + 1 for i in unsupported], "max_correlation": corr, "model_flags": model_flags,
     }
 
 
@@ -222,10 +235,29 @@ def fit_with_comparison(t, y, n, offset=True, ci_level=0.95, compare_up_to=4, si
             continue
         rows.append({"n": m, "n_params": f["n_params"], "rss": f["rss"], "mse": f["mse"],
                      "resid_sd_over_amp": f["resid_sd_over_amp"], "chi2_red": f["chi2_red"],
-                     "aic": f["aic"], "bic": f["bic"]})
+                     "aic": f["aic"], "bic": f["bic"], "components": f["components"], "offset_value": f["offset_value"], "offset_se": f["offset_se"],
+                     "model_flags": f["model_flags"]})
     if rows:
         a0, b0 = min(r["aic"] for r in rows), min(r["bic"] for r in rows)
         for r in rows:
             r["d_aic"], r["d_bic"] = r["aic"] - a0, r["bic"] - b0
     best = min(rows, key=lambda r: r["bic"])["n"] if rows else n
     return {"selected": selected, "comparison": rows, "recommended_n": best}
+
+
+def flatten_models(mx, sym="T2"):
+    """One dict per fitted component of every model in a comparison (fit_with_comparison's result), for tables and CSV.
+
+    Each dict: n (components in the model), bic, d_bic, best (lowest BIC), selected (the model shown in the main results), component (1.. or "offset"),
+    T2/T2_se/T2_ci/A/A_se/A_ci/fraction (None for the offset row, where A is the offset value), flags (list of strings; the model-level flags go on its first row).
+    """
+    out = []
+    for r in mx["comparison"]:
+        base = {"n": r["n"], "bic": r["bic"], "d_bic": r["d_bic"], "best": r["n"] == mx["recommended_n"], "selected": r["n"] == mx["selected"]["n"]}
+        for i, c in enumerate(r["components"]):
+            flags = list(c["flags"]) + (r["model_flags"] if i == 0 else [])
+            out.append({**base, "component": i + 1, "T2": c["T2"], "T2_se": c["T2_se"], "T2_ci": c["T2_ci"], "A": c["A"], "A_se": c["A_se"], "A_ci": c["A_ci"],
+                        "fraction": c["fraction"], "flags": flags})
+        if r["offset_value"] is not None:
+            out.append({**base, "component": "offset", "T2": None, "T2_se": None, "T2_ci": None, "A": r["offset_value"], "A_se": r["offset_se"], "A_ci": None, "fraction": None, "flags": []})
+    return out

@@ -204,3 +204,10 @@ details.adv > .adv-body { display:flex; flex-wrap:wrap; gap:.5rem 1rem; margin:.
 details.advanced-settings { margin:1.25rem 0 0; padding:.6rem 1rem; border:1px solid var(--line); border-radius:8px; background:var(--card); }
 details.advanced-settings > summary { cursor:pointer; }
 details.advanced-settings > .adv-body { margin-top:.75rem; }
+
+/* all-models comparison: lowest-BIC model shaded, a rule between models, flags in orange */
+table.models tr.best td { background:rgba(0,158,115,.12); }
+table.models tr.group-start td { border-top:2px solid var(--line); }
+table.models td.flag { color:#b45309; font-weight:600; white-space:normal; min-width:16rem; max-width:26rem; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) table.models td.flag { color:#e8a13a; } }
+:root[data-theme="dark"] table.models td.flag { color:#e8a13a; }

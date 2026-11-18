@@ -399,6 +399,12 @@ def _compose_decay(res, prov, mcmc, boot, raw, style, kind):
     B = _header(res, prov, kind)
     B += [h2("Settings"), table(None, [[a, b] for a, b in _settings_rows(res, prov)], [1.5, 5.7])]
     B += _component_table(res, sym)
+    cmp_ = (res.get("multiexp") or {}).get("comparison") or []
+    if len(cmp_) > 1 and "components" in cmp_[0]:
+        from .outputs import models_overview_rows
+        B += [h2("All models compared"), para("★ = lowest BIC; (shown) = the model above. ⚠ flags: an interval that includes 0, a value at the fit bound, or parameters that trade off (a degeneracy). "
+                                              "Every component, with its interval, is in multiexp_all_models.csv and summary.md.", size="note", color=MUTED),
+              table(["model", "ΔBIC", f"{sym} (s)", "amplitudes", "flags"], models_overview_rows(res["multiexp"], sym), [1.1, 0.5, 1.65, 1.5, 2.45], size="note")]
     il = res.get("ilt")
     if il:
         B += [h2("ILT"), para(f"α = {F.fmt_sci(il['alpha'])}, {il['n_steps']} grid points, T₂ {F.fmt_sci(il['t2_min'])}–{F.fmt_sci(il['t2_max'])} s; RMSE / signal range {F.pct(il['rmse_over_amp'], 2)}; χ² per point {F.fmt(il['chi2_per_point'])}", size="note", color=MUTED),

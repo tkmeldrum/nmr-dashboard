@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import figures, formatting as F, provenance
+from . import figures, formatting as F, multiexp, provenance
 
 
 def _num(v):
@@ -134,6 +134,13 @@ def _decay_tables(d, res, out):
         cmp_ = res["multiexp"]["comparison"]
         out("model_comparison.csv", ["components", "parameters", "rss", "mse", "residual_sd_over_signal_range", "reduced_chi2", "delta_aic", "delta_bic"],
             [[c["n"], c["n_params"], c["rss"], c["mse"], c["resid_sd_over_amp"], c["chi2_red"], c["d_aic"], c["d_bic"]] for c in cmp_])
+        if cmp_ and "components" in cmp_[0]:
+            out("multiexp_all_models.csv",
+                ["model_components", "bic", "delta_bic", "lowest_bic", "selected", "component", f"{lab}_s", f"{lab}_se", f"{lab}_pct_error", f"{lab}_ci{lvl}_lo", f"{lab}_ci{lvl}_hi",
+                 "amplitude", "amplitude_se", "amplitude_pct_error", f"amplitude_ci{lvl}_lo", f"amplitude_ci{lvl}_hi", "fraction", "flags"],
+                [[r["n"], r["bic"], r["d_bic"], int(r["best"]), int(r["selected"]), r["component"], r["T2"], r["T2_se"], pct_error(r["T2"], r["T2_se"]), *(r["T2_ci"] or [None, None]),
+                  r["A"], r["A_se"], pct_error(r["A"], r["A_se"]), *(r["A_ci"] or [None, None]), r["fraction"], "; ".join(r["flags"])]
+                 for r in multiexp.flatten_models(res["multiexp"], lab)])
 
     if il:
         out("ilt_spectrum.csv", ["T2_s", "amplitude"], zip(il["tau"], il["spectrum"]))
@@ -260,6 +267,32 @@ def write_figures(d, res, mcmc=None, boot=None, fmt="png", dpi=150, titles=True,
 
 
 # ── summary.md ───────────────────────────────────────────────────────────────
+
+def all_models_rows(mx, sym):
+    """The all-models comparison as text rows (shared by the summary and the PDF report): the model and ΔBIC on a model's first row only."""
+    rows, seen = [], set()
+    for r in multiexp.flatten_models(mx, sym):
+        first = r["n"] not in seen
+        seen.add(r["n"])
+        tcell = "—" if r["T2"] is None else f"{F.fmt_sci(r['T2'])} [{F.fmt_sci(r['T2_ci'][0])}, {F.fmt_sci(r['T2_ci'][1])}]"
+        acell = F.fmt(r["A"]) if r["A_ci"] is None else f"{F.fmt(r['A'])} [{F.fmt(r['A_ci'][0])}, {F.fmt(r['A_ci'][1])}]"
+        rows.append([(f"{r['n']}-exp" + (" ★" if r["best"] else "") + (" (shown)" if r["selected"] else "")) if first else "", f"{r['d_bic']:.1f}" if first else "",
+                     r["component"], tcell, acell, ("⚠ " + "; ".join(r["flags"])) if r["flags"] else ""])
+    return rows
+
+
+def models_overview_rows(mx, sym):
+    """One text row per model (the PDF report's compact form): the model, ΔBIC, its time constants, amplitudes and a summary of what is flagged."""
+    out = []
+    for r in mx["comparison"]:
+        comps = r["components"]
+        flagged = [c for c in comps if c["flags"]]
+        kinds = sorted({f for c in flagged for f in c["flags"]} | set(r["model_flags"]))
+        summary = "none" if not kinds else f"{len(flagged)} of {len(comps)} components: " + "; ".join(kinds) if flagged else "; ".join(kinds)
+        out.append([f"{r['n']}-exp" + (" ★" if r["n"] == mx["recommended_n"] else "") + (" (shown)" if r["n"] == mx["selected"]["n"] else ""), f"{r['d_bic']:.1f}",
+                    ", ".join(F.fmt_sci(c["T2"], 2) for c in comps), ", ".join(F.fmt(c["A"], 2) for c in comps), ("⚠ " + summary) if kinds else "none"])
+    return out
+
 
 def _md_table(header, rows):
     return ["| " + " | ".join(header) + " |", "|" + "|".join("---" for _ in header) + "|"] + ["| " + " | ".join(str(c) for c in r) + " |" for r in rows]
@@ -406,6 +439,9 @@ def summary_markdown(res, prov, mcmc=None, boot=None, files=(), warnings=()):
         if len(cmp_) > 1:
             L += ["", "Model comparison (Δ relative to the best; ΔBIC > 10 is strong evidence against a model):", ""]
             L += _md_table(["components", "reduced χ²", "ΔAIC", "ΔBIC"], [[c["n"], F.fmt(c["chi2_red"]), f"{c['d_aic']:.1f}", f"{c['d_bic']:.1f}"] for c in cmp_]) + [""]
+            if "components" in cmp_[0]:
+                L += ["All models, component by component (★ = lowest BIC; ⚠ = flagged):", ""]
+                L += _md_table(["model", "ΔBIC", "component", f"{sym} (s) [interval]", "amplitude [interval]", "flags"], all_models_rows(res["multiexp"], sym)) + [""]
     il = res.get("ilt")
     if il:
         L += ["## ILT", "", f"α = {F.fmt_sci(il['alpha'])}, {il['n_steps']} grid points, T2 {F.fmt_sci(il['t2_min'])} – {F.fmt_sci(il['t2_max'])} s; "
