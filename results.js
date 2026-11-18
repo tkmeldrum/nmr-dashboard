@@ -365,7 +365,7 @@ function renderIlt(r) {
     placed.forEach((m) => traces.push({ x: [m.T2, m.T2], y: [0, m.height], mode: "lines", line: { color: COLORS.orange, width: 1.5, dash: "dot" }, showlegend: false, hoverinfo: "skip" }));
     if (placed.length) {
       traces.push({
-        x: placed.map((m) => m.T2), y: placed.map((m) => m.height), name: `${me.n}-exp components (height = amount)`, mode: "markers+text",
+        x: placed.map((m) => m.T2), y: placed.map((m) => m.height), name: `${me.n}-exp fit T₂ (height = amount)`, mode: "markers+text",
         marker: { symbol: "diamond", size: 10, color: COLORS.orange }, text: placed.map((m) => pct(m.fraction, 0)), textposition: "bottom right",
         textfont: { color: COLORS.orange },
         hovertemplate: "T₂ %{x:.2e} s<br>amount %{text}<extra>exp component</extra>",
@@ -387,6 +387,9 @@ function renderIlt(r) {
   // headroom above the tallest feature so the peak labels are not clipped
   const top = Math.max(...il.spectrum, ...marks.map((m) => m.height || 0));
   Plotly.react("plot-spectrum", traces, { ...base, xaxis, yaxis: { ...base.yaxis, range: [0, 1.25 * top] } }, CFG);
+  const mkNote = $("ilt-markers-note");
+  mkNote.textContent = 'Dotted lines and diamonds are the multi-exponential fit components (an independent least-squares fit, not ILT peaks): each sits at its fitted T₂, drawn at the height an ILT peak holding the same amount of signal would have. A diamond on a peak top means the two methods agree; an offset in T₂ or height is expected, since ILT peaks broaden and shift with α.';
+  mkNote.hidden = !(me && marks.length);
   $("ilt-stats").textContent = `α = ${fmtSci(il.alpha)} · ${il.n_steps} grid points (max ${r.settings.ilt.n_steps}) · T₂ ${fmtSci(il.t2_min)}–${fmtSci(il.t2_max)} s · RMSE ${fmt(il.rmse)}`;
   statTable($("ilt-quality"), [
     ["RSS", fmtSci(il.rss), "Σ residual²", LINKS.RSS],

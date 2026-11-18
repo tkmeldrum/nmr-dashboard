@@ -411,6 +411,8 @@ def summary_markdown(res, prov, mcmc=None, boot=None, files=(), warnings=()):
         L += ["## ILT", "", f"α = {F.fmt_sci(il['alpha'])}, {il['n_steps']} grid points, T2 {F.fmt_sci(il['t2_min'])} – {F.fmt_sci(il['t2_max'])} s; "
               f"RMSE / signal range {F.pct(il['rmse_over_amp'], 2)}; χ² per point {F.fmt(il['chi2_per_point'])}", ""]
         L += _md_table(["peak T2 (s)", "mean T2 of peak (s)", "fraction"], [[F.fmt_sci(p["T2_peak"]), F.fmt_sci(p["T2_mean"]), F.pct(p["fraction"])] for p in il["peaks"]] or [["none", "", ""]]) + [""]
+        if il.get("exp_markers"):
+            L += [f"> Dotted lines and diamonds are the multi-exponential fit components (an independent least-squares fit, not ILT peaks): each sits at its fitted T2, drawn at the height an ILT peak holding the same amount of signal would have. A diamond on a peak top means the two methods agree; an offset in T2 or height is expected, since ILT peaks broaden and shift with α.", ""]
     ft, sp = res.get("ft"), res.get("spatial") or {}
     if ft:
         L += ["## Spatial analysis (FT)", "", f"{ft['nucleus']}, G = {ft['G']} T/m, zero-fill ×2^{ft['zero_fill']} → {ft['nfft']} points (Δz = {F.fmt(ft['zf_step_um'])} µm); "

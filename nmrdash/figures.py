@@ -130,6 +130,9 @@ def decay_figure(res, mcmc=None, titles=True):
     return fig
 
 
+ILT_MARKER_NOTE = 'Dotted lines and diamonds are the multi-exponential fit components (an independent least-squares fit, not ILT peaks): each sits at its fitted T$_2$, drawn at the height an ILT peak holding the same amount of signal would have. A diamond on a peak top means the two methods agree; an offset in T$_2$ or height is expected, since ILT peaks broaden and shift with α.'
+
+
 def ilt_figure(res, titles=True):
     plt = _plt()
     il = res["ilt"]
@@ -144,7 +147,7 @@ def ilt_figure(res, titles=True):
     if me and il.get("exp_markers"):
         for m in marks:                                     # drawn at the height an ILT peak holding that amplitude would have
             ax.vlines(m["T2"], 0, m["height"], color=_ORANGE, lw=1.3, ls=":")
-        ax.plot([m["T2"] for m in marks], [m["height"] for m in marks], "D", color=_ORANGE, ms=7, label=f"{me['n']}-exp components (height = amount)")
+        ax.plot([m["T2"] for m in marks], [m["height"] for m in marks], "D", color=_ORANGE, ms=7, label=f"{me['n']}-exp fit T$_2$ (height = amount)")
         for m in marks:
             ax.annotate(f"{100 * m['fraction']:.0f}%", (m["T2"], m["height"]), textcoords="offset points", xytext=(8, -3), fontsize=8, color=_ORANGE)
         ax.legend(frameon=False)
@@ -155,6 +158,11 @@ def ilt_figure(res, titles=True):
     if titles:
         ax.set_title(f"T$_2$ spectrum (ILT, alpha = {il['alpha']:.0e})".replace("e+0", "e"))
     fig.tight_layout()
+    if marks:
+        import textwrap
+        note = textwrap.fill(ILT_MARKER_NOTE, 105)
+        fig.text(0.01, 0.01, note, fontsize=6.5, color=_GREY, va="bottom", ha="left")
+        fig.subplots_adjust(bottom=fig.subplotpars.bottom + 0.04 + 0.025 * note.count("\n"))
     return fig
 
 
