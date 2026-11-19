@@ -49,6 +49,28 @@ function table(el, headers, rows) {
 
 // error-bar arrays: missing or absurd (undetermined) uncertainties are not drawn
 const bars = (se, v) => se.map((x, i) => (okUnc(v[i], x) ? x : 0));
+// y-range from the typical values, so a few wildly large fits cannot squash the rest. Values within OUTLIER_FACTOR x the 90th percentile of |value|
+// are typical; the axis covers those (with 0 and some headroom). Returns null when nothing is an outlier (leave autorange alone), else {range, outliers: [{i, k, v}]}.
+const OUTLIER_FACTOR = 3;
+function robustRange(rows) {
+  const all = [];
+  rows.forEach((row, k) => row.forEach((v, i) => { if (v !== null && Number.isFinite(v)) all.push({ i, k, v }); }));
+  if (all.length < 8) return null;
+  const mags = all.map((p) => Math.abs(p.v)).sort((a, b) => a - b);
+  const ref = mags[Math.floor(0.9 * (mags.length - 1))];
+  if (!(ref > 0)) return null;
+  const typical = all.filter((p) => Math.abs(p.v) <= OUTLIER_FACTOR * ref), outliers = all.filter((p) => Math.abs(p.v) > OUTLIER_FACTOR * ref);
+  if (!outliers.length) return null;
+  const lo = Math.min(0, ...typical.map((p) => p.v)), hi = Math.max(0, ...typical.map((p) => p.v)), pad = 0.1 * (hi - lo || ref);
+  return { range: [lo < 0 ? lo - pad : 0, hi + pad], outliers };
+}
+// triangles on the edge of the plot for the points that are off the scale (hover shows the true value), one trace for the lot
+function offScaleTrace(rr, z, nameOf, colors) {
+  const [lo, hi] = rr.range;
+  return { x: rr.outliers.map((p) => z[p.i]), y: rr.outliers.map((p) => (p.v > 0 ? hi - 0.03 * (hi - lo) : lo + 0.03 * (hi - lo))), mode: "markers", showlegend: false,
+    marker: { symbol: rr.outliers.map((p) => (p.v > 0 ? "triangle-up" : "triangle-down")), size: 9, color: rr.outliers.map((p) => colors[p.k % colors.length]), line: { width: 1, color: "#000" } },
+    text: rr.outliers.map((p) => `${nameOf(p.k)} = ${fmtSci(p.v)} (off scale)`), hovertemplate: "%{text}<extra></extra>" };
+}
 const T2_AXIS = (linear) => (linear ? { type: "linear", tickformat: ".1e" } : { type: "log", tickformat: ".0e" });
 
 // ── FT: profile and echo map ──────────────────────────────────────────────
@@ -104,14 +126,28 @@ function renderSpatial(r) {
       error_y: { type: "data", array: bars(me.T2_se[k], me.T2[k]), visible: true, thickness: 1, color: palette[k] },
     }));
     if (me.n > 1) traces.push({ x: z, y: me.mean_T2, name: "mean T₂", mode: "lines", line: { color: COLORS.grey, dash: "dot", width: 2 } });
-    Plotly.react("plot-sp-t2", traces, zl("T₂ vs position (multi-exponential)", "T₂ (s)", { yaxis: { ...t2, ...T2_AXIS(linear) } }), CFG);
+    const rt = linear && !$("sp-fullrange").checked ? robustRange(me.T2) : null;          // on the log axis an outlier costs little, so only the linear axis is rescaled
+    const t2Layout = zl("T₂ vs position (multi-exponential)", "T₂ (s)", { yaxis: { ...t2, ...T2_AXIS(linear) } });
+    if (rt) {
+      traces.push(offScaleTrace(rt, z, (k) => label(k), palette));
+      t2Layout.yaxis = { ...t2Layout.yaxis, range: rt.range, autorange: false };
+    }
+    Plotly.react("plot-sp-t2", traces, t2Layout, CFG);
 
     const amps = me.A.map((row, k) => ({
       x: z, y: row, name: me.n === 1 ? "A" : `A${k + 1}`, mode: "markers", marker: { color: palette[k], size: 7, symbol: sym },
       error_y: { type: "data", array: bars(me.A_se[k], me.A[k]), visible: true, thickness: 1, color: palette[k] },
     }));
     if (me.n > 1) amps.push({ x: z, y: me.total_amplitude, name: "total", mode: "lines", line: { color: COLORS.grey, width: 2 } });
-    Plotly.react("plot-sp-amp", amps, zl("Amplitude vs position", "Amplitude (arb.)"), CFG);
+    const full = $("sp-fullrange").checked, rr = full ? null : robustRange(me.A);      // the total line is not used for the range: it is the sum of the components
+    const ampLayout = zl("Amplitude vs position", "Amplitude (arb.)");
+    if (rr) {
+      amps.push(offScaleTrace(rr, z, (k) => (me.n === 1 ? "A" : `A${k + 1}`), palette));
+      ampLayout.yaxis = { ...ampLayout.yaxis, range: rr.range, autorange: false };
+    }
+    Plotly.react("plot-sp-amp", amps, ampLayout, CFG);
+    $("sp-amp-note").hidden = !rr;
+    if (rr) $("sp-amp-note").textContent = `${rr.outliers.length} amplitude${rr.outliers.length > 1 ? "s are" : " is"} far larger than the rest and drawn as triangles at the edge (largest ${fmtSci(Math.max(...rr.outliers.map((p) => Math.abs(p.v))))}); such fits are usually poorly constrained. Tick "full range" to show them.`;
   }
 
   $("card-sp-chi2").hidden = !me;
@@ -471,4 +507,5 @@ export function initResults() {
   $("collapse-all").addEventListener("click", () => sections().forEach((d) => { d.open = false; }));
   $("fit-log").addEventListener("change", renderResults);
   $("sp-linear").addEventListener("change", renderResults);
+  $("sp-fullrange").addEventListener("change", renderResults);
 }

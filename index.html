@@ -379,9 +379,10 @@ python process_nmr.py DATA_ROOT --batch      # every dataset under a folder</pre
     <details id="spatial-results" class="section" hidden>
       <summary><h3>Spatially resolved fits</h3></summary>
       <label><input type="checkbox" id="sp-linear"> linear T₂ axis</label>
+      <label title="By default the amplitude and (linear) T₂ axes are scaled to the typical values, so a few wildly large fits do not squash the rest. Tick to show everything."><input type="checkbox" id="sp-fullrange"> full range (include outliers)</label>
       <div class="plots">
         <div class="plot-card" id="card-sp-t2"><div id="plot-sp-t2"></div></div>
-        <div class="plot-card" id="card-sp-amp"><div id="plot-sp-amp"></div></div>
+        <div class="plot-card" id="card-sp-amp"><div id="plot-sp-amp"></div><p id="sp-amp-note" class="note" hidden></p></div>
         <div class="plot-card" id="card-sp-chi2"><div id="plot-sp-chi2"></div></div>
         <div class="plot-card span-all" id="card-sp-ilt">
           <div id="plot-sp-ilt" class="viewer"></div>

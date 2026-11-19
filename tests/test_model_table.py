@@ -52,3 +52,15 @@ def test_all_models_csv_and_summary_are_written(tmp_path):
     assert "T2_pct_error" in table[0]
     md = (out / "summary.md").read_text()
     assert "All models, component by component" in md and "★" in md and "⚠" in md
+
+
+def test_robust_ylim_ignores_a_few_wild_amplitudes_and_leaves_clean_data_alone():
+    from nmrdash import figures
+    rng = np.random.default_rng(0)
+    clean = rng.uniform(800, 1200, 60)
+    assert figures.robust_ylim([clean]) is None
+    wild = clean.copy()
+    wild[[5, 40]] = [5e6, -3e6]
+    lo, hi, out = figures.robust_ylim([wild])
+    assert sorted(i for _, i, _ in out) == [5, 40] and 1200 < hi < 2000 and lo <= 0
+    assert hi < 5e4 and figures.robust_ylim([np.array([1.0, 2.0])]) is None
