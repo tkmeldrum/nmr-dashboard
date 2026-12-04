@@ -320,7 +320,7 @@ def _settings_rows(res, prov):
         if mode == "t1":
             rows.append(("Analysis", "saturation recovery"))
         else:
-            rows.append(("Echo processing", "FT of each echo (signal vs position)" if mode == "ft" else "integrate each echo (autophased)"))
+            rows.append(("Echo processing", ("position profiles (a CPMG at each lift position)" if (res.get("ft") or {}).get("profiles") else "FT of each echo (signal vs position)") if mode == "ft" else "integrate each echo (autophased)"))
         me = s.get("multiexp") or {}
         if me.get("enabled"):
             rows.append(("Exponential fit", f"{me.get('n')} component(s), offset {'on' if me.get('offset') else 'off'}, comparison {'on' if me.get('compare') else 'off'}"))
@@ -328,7 +328,7 @@ def _settings_rows(res, prov):
         if il.get("enabled"):
             rows.append(("ILT", f"T₂ {F.fmt_sci(il.get('t2_min'))}–{F.fmt_sci(il.get('t2_max'))} s, α = {F.fmt_sci(il.get('alpha'))}, up to {il.get('n_steps')} points" + (", α sweep" if il.get("sweep") else "")))
         ft = s.get("ft")
-        if mode == "ft" and ft:
+        if mode == "ft" and ft and not (res.get("ft") or {}).get("profiles"):
             rows.append(("FT", f"{ft.get('nucleus')}, G = {F.fmt(ft.get('G'), 4)} T/m, zero-fill ×2^{ft.get('zero_fill')}"))
     if skip:
         rows.append(("Excluded", f"the first {skip} {'delays' if mode == 't1' else 'echoes'} (shown as open markers)"))
@@ -370,7 +370,7 @@ def _header(res, prov, kind):
         experiment = f"{experiment} (Tecmag: {acq.get('sequence_file') or '?'})"
     analysis = {"t1": "saturation recovery", "t2d": "T₂–D correlation (2D inversion and few-population model)", "ft": "FT of each echo (signal vs position)",
                 "integrate": "each echo integrated"}.get(res.get("mode") if res.get("mode") in ("t1", "t2d", "ft") else "integrate")
-    when = next((f["modified_utc"] for f in prov["inputs"] if f["name"] in ("data.2d", "data2D_Cp.2d", "data2D.dat", "data.dat") or f["name"].lower().endswith(".tnt")), None)
+    when = next((f["modified_utc"] for f in prov["inputs"] if f["name"] in ("data.2d", "data2D_Cp.2d", "data2D.dat", "data.dat") or f["name"].lower().endswith((".tnt", ".2d"))), None)
     nm = prov.get("nmrdash", {})
     blocks = [title("Spinlab Data Analysis Report", prov.get("dataset")),
               table(None, [["Sequence", f"{experiment}", "Data acquired" if tecmag else "Data written", when or "unknown"], ["Analysis", analysis, "Processed", prov.get("created_utc", "?")],
@@ -411,8 +411,9 @@ def _compose_decay(res, prov, mcmc, boot, raw, style, kind):
               table(["peak T₂ (s)", "mean T₂ of peak (s)", "fraction"], [[F.fmt_sci(p["T2_peak"]), F.fmt_sci(p["T2_mean"]), F.pct(p["fraction"])] for p in il["peaks"]] or [["none", "", ""]], [2.0, 2.4, 1.6])]
     ft = res.get("ft")
     if ft:
-        B += [h2("Spatial analysis (FT)"), para(f"{ft['nucleus']}, G = {F.fmt(ft['G'], 4)} T/m, zero-fill ×2^{ft['zero_fill']} → {ft['nfft']} points (Δz = {F.fmt(ft['zf_step_um'])} µm); natural resolution {F.fmt(ft['resolution_um'])} µm; "
-                                                f"window {F.fmt(ft['window'][0])} to {F.fmt(ft['window'][1])} µm; + z is toward the magnet. Positions below {F.fmt(ft['min_signal_pct'])}% of the profile maximum are not fitted.", size="note", color=MUTED)]
+        from .outputs import spatial_description
+        head, text = spatial_description(ft)
+        B += [h2(head), para(text, size="note", color=MUTED)]
     if mcmc or boot:
         rows = _compare_rows(mcmc, boot)
         d = (mcmc or {}).get("diagnostics")

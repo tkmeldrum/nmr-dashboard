@@ -75,23 +75,36 @@ const T2_AXIS = (linear) => (linear ? { type: "linear", tickformat: ".1e" } : { 
 
 // ── FT: profile and echo map ──────────────────────────────────────────────
 function renderFt(r) {
+  let rrp = null;
   $("ft-results").hidden = !r.ft;
   if (!r.ft) return;
   const f = r.ft, [w0, w1] = f.window;
   const nuc = f.nucleus === "19F" ? "¹⁹F" : "¹H";
-  $("ft-stats").textContent = `${nuc} (γ/2π = ${f.gamma_mhz_per_t} MHz/T), G = ${f.G} T/m, zero-fill ×2^${f.zero_fill} → ${f.nfft} points, ` +
-    `echo centre at point ${f.center_point}. Window ${fmt(w0)} to ${fmt(w1)} µm${f.window_auto ? " (automatic: profile > 10% of max)" : ""}.`;
+  $("ft-stats").textContent = f.profiles
+    ? `CPMG at each of ${f.nfft} lift positions, step ${fmt(f.zf_step_um)} µm. z = 0 at the greatest depth of the scan (${fmt(f.z_origin_depth_um)} µm); +z is towards the magnet. ` +
+      `Window ${fmt(w0)} to ${fmt(w1)} µm (automatic: profile > 10% of max).`
+    : `${nuc} (γ/2π = ${f.gamma_mhz_per_t} MHz/T), G = ${f.G} T/m, zero-fill ×2^${f.zero_fill} → ${f.nfft} points, ` +
+      `echo centre at point ${f.center_point}. Window ${fmt(w0)} to ${fmt(w1)} µm${f.window_auto ? " (automatic: profile > 10% of max)" : ""}.`;
   const base = baseLayout("Spatial profile", "z (µm)", "|Σ echoes| (arb.)");
-  Plotly.react("plot-profile", [{ x: f.z_um, y: f.profile, mode: "lines", name: "Profile", line: { color: COLORS.blue } }], {
-    ...base, showlegend: false,
+  const prof = [{ x: f.z_um, y: f.profile, mode: "lines", name: "Σ echoes", line: { color: COLORS.blue } }];
+  const mep = r.spatial && r.spatial.multiexp;
+  if (f.profiles && mep) {                                                  // the T2-independent amount at each position: the fitted amplitude at t = 0, on its own axis
+    prof.push({ x: mep.z_um, y: mep.total_amplitude, yaxis: "y2", mode: "lines+markers", name: "fitted amplitude (t = 0)", line: { color: COLORS.orange }, marker: { size: 6, color: COLORS.orange } });
+    rrp = $("sp-fullrange").checked ? null : robustRange([mep.total_amplitude]);      // a few unstable fits must not squash the axis (same rule as the spatial plots)
+    if (rrp) prof.push({ ...offScaleTrace(rrp, mep.z_um, () => "fitted amplitude", [COLORS.orange]), yaxis: "y2" });
+  }
+  Plotly.react("plot-profile", prof, {
+    ...base, showlegend: !!(f.profiles && mep),
+    ...(f.profiles && mep ? { yaxis2: { overlaying: "y", side: "right", title: { text: "fitted amplitude (arb.)", font: { color: COLORS.orange } }, rangemode: "tozero", showgrid: false, ...(rrp ? { range: rrp.range, autorange: false } : {}) }, legend: { orientation: "h", y: -0.25 } } : {}),
     xaxis: { ...base.xaxis, range: [w0, w1] },                             // the window set on the Process tab
     shapes: [{ type: "rect", xref: "x", yref: "paper", x0: w0, x1: w1, y0: 0, y1: 1, fillcolor: COLORS.orange, opacity: 0.18, line: { width: 0 } }],
   }, CFG);
   const t = r.decay.t, h = f.heat;
-  const base2 = baseLayout("Echo magnitude after FT", "Echo time (s)", "z (µm)");
+  const base2 = baseLayout(f.profiles ? "Echo magnitude at each position" : "Echo magnitude after FT", "Echo time (s)", "z (µm)");
   Plotly.react("plot-ftmap", [{ type: "heatmap", z: h.mag, x: h.echo_idx.map((i) => t[i]), y: h.z_um, colorscale: "Viridis", colorbar: { title: "|S|" }, zsmooth: false }],
     { ...base2, yaxis: { ...base2.yaxis, range: [w1, w0] } }, CFG);            // +z points down, toward the magnet
-  $("ftmap-note").textContent = `Full zero-filled grid (${f.nfft} points, Δz = ${fmt(f.zf_step_um)} µm); natural resolution ${fmt(f.resolution_um)} µm; + z is down.`;
+  $("ftmap-note").textContent = f.profiles ? `${f.nfft} lift positions, Δz = ${fmt(f.zf_step_um)} µm; + z is down.`
+    : `Full zero-filled grid (${f.nfft} points, Δz = ${fmt(f.zf_step_um)} µm); natural resolution ${fmt(f.resolution_um)} µm; + z is down.`;
 }
 
 // ── FT: fits at every z position ──────────────────────────────────────────
@@ -108,10 +121,10 @@ function renderSpatial(r) {
   };
   const il0 = sp.ilt;
   $("spatial-stats").textContent =
-    (sp.multiexp ? `Exponential fits: ${f.n_positions_kept} of ${f.n_positions} positions (every ${fmt(f.spacing_um)} µm${f.spacing_auto ? ", the natural resolution" : ""}). ` : "") +
-    (il0 ? `ILT: ${f.n_ilt_positions_kept} of ${f.n_ilt_positions} positions on the zero-filled grid (every ${fmt(f.zf_step_um)} µm) so the map matches the other heat maps. ` : "") +
+    (sp.multiexp ? `Exponential fits: ${f.n_positions_kept} of ${f.n_positions} positions (every ${fmt(f.spacing_um)} µm${f.profiles ? ", the step of the scan" : f.spacing_auto ? ", the natural resolution" : ""}). ` : "") +
+    (il0 ? `ILT: ${f.n_ilt_positions_kept} of ${f.n_ilt_positions} positions ${f.profiles ? "(every measured position)" : `on the zero-filled grid (every ${fmt(f.zf_step_um)} µm) so the map matches the other heat maps`}. ` : "") +
     `Positions with signal below ${fmt(f.min_signal_pct)}% of the profile maximum are not fitted (gaps). ` +
-    `Positions closer than the natural resolution of ${fmt(f.resolution_um)} µm are not independent measurements.`;
+    `Positions closer than the ${f.profiles ? "resolution setting" : "natural resolution"} of ${fmt(f.resolution_um)} µm are not independent measurements.`;
   const t2 = baseLayout("", "z (µm)", "T₂ (s)").yaxis;
 
   const me = sp.multiexp;

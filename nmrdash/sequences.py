@@ -2,7 +2,7 @@
 import re
 
 # normalised name -> kind. Spelling variants (case, hyphens, spaces) are tolerated: "SSE-T2" == "SSET2".
-KINDS = {"cpmg": "cpmg", "t1sat": "t1", "sset2": "t2d"}
+KINDS = {"cpmg": "cpmg", "cpmgfast": "cpmg", "t1sat": "t1", "sset2": "t2d"}      # CPMGFast (the profiles macro) is a CPMG at each lift position: see pipeline._load_profiles
 
 ANALYSIS = {
     "cpmg": "exponential decay (T₂)",

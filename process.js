@@ -37,6 +37,21 @@ export function initProcessDefaults(raw) {
   showMsg("");
   $("run-status").textContent = "";
   $("exclude-first").value = 0;
+  applyProfilesUi(!!(state.result && state.result.profiles));
+}
+
+// A CPMG profiles scan (Kea CPMGFast) is position-resolved by nature: no integrate/FT choice, and none of the FT's own settings.
+function applyProfilesUi(prof) {
+  document.querySelectorAll('input[name="echo"]').forEach((r) => { r.closest("label").hidden = prof; });
+  if (prof) document.querySelector('input[name="echo"][value="ft"]').checked = true;
+  else document.querySelector('input[name="echo"][value="integrate"]').checked = true;
+  for (const id of ["ft-nucleus", "ft-G", "ft-zf", "ft-zmin", "ft-zmax", "ft-spacing", "ft-ilt-spacing"]) $(id).closest("label").hidden = prof;
+  $("ft-fields").querySelector("details.more").hidden = prof;
+  $("ft-fields").querySelectorAll("input,select").forEach((el) => { el.disabled = false; });
+  const note = $("profiles-note");
+  note.hidden = !prof;
+  note.textContent = prof ? "CPMG profiles: a CPMG was acquired at each lift position, so the decays are already position-resolved. z = 0 is the greatest depth of the scan and +z is towards the magnet. " +
+    "The window is automatic (where the profile exceeds 10% of its maximum) and the fits run at every measured position; positions with less than the minimum signal below are skipped." : "";
 }
 
 export function initT2dDefaults(r) {

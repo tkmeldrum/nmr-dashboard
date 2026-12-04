@@ -39,15 +39,17 @@ export function renderRaw() {
   for (const id of ["plot-heat", "plot-echo"]) $(id).closest(".plot-card").hidden = false;
   const t = raw.echo_time_s;
   const mag = raw.real.map((row, p) => row.map((re, e) => Math.hypot(re, raw.imag[p][e])));
+  const prof = !!raw.profiles;                                  // a profiles scan: the "points" are lift positions
+  const ys = prof ? raw.z_um : mag.map((_, i) => i + 1);
 
   Plotly.react("plot-heat", [{
-    type: "heatmap", z: mag, x: t, y: mag.map((_, i) => i + 1), colorscale: "Viridis",
+    type: "heatmap", z: mag, x: t, y: ys, colorscale: "Viridis",
     colorbar: { title: "|S|" },
-  }], baseLayout("Echo magnitude", "Echo time (s)", "Point within echo"), CFG);
+  }], baseLayout("Echo magnitude", "Echo time (s)", prof ? "z (µm)" : "Point within echo"), CFG);
 
   const e = +$("echo-idx").value;
   $("echo-idx-out").textContent = `${e + 1} of ${raw.n_echoes} (t = ${+t[e].toPrecision(4)} s)`;
-  const pts = raw.real.map((_, i) => i + 1);
+  const pts = ys;
   // y-range fixed from the second echo (the first can be distorted) plus 10% headroom, so the
   // echo shape is comparable across the slider.
   const ref = Math.min(1, raw.n_echoes - 1);
@@ -58,12 +60,12 @@ export function renderRaw() {
     { x: pts, y: raw.real.map((r) => r[e]), name: "Real", mode: "lines+markers", line: { color: COLORS.blue } },
     { x: pts, y: raw.imag.map((r) => r[e]), name: "Imaginary", mode: "lines+markers", line: { color: COLORS.orange } },
     { x: pts, y: mag.map((r) => r[e]), name: "Magnitude", mode: "lines+markers", line: { color: COLORS.green } },
-  ], baseLayout("Single echo", "Point within echo", "Signal (arb.)",
+  ], baseLayout(prof ? "Profile at this echo" : "Single echo", prof ? "z (µm)" : "Point within echo", "Signal (arb.)",
      { yaxis: { ...baseLayout("", "", "").yaxis, title: "Signal (arb.)", range: echoRange } }), CFG);
 
   Plotly.react("plot-decay", [
     { x: t, y: raw.summed, mode: "lines+markers", name: "Summed", line: { color: COLORS.blue }, marker: { size: 4 } },
-  ], baseLayout("Summed echo decay (phased real part)", "Echo time (s)", "Signal (arb.)",
+  ], baseLayout(prof ? "Decay summed over all positions (phased real part)" : "Summed echo decay (phased real part)", "Echo time (s)", "Signal (arb.)",
      { yaxis: { ...baseLayout("", "", "").yaxis, title: "Signal (arb.)", type: $("decay-log").checked ? "log" : "linear" } }), CFG);
 }
 

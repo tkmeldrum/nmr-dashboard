@@ -125,7 +125,7 @@ def decay_figure(res, mcmc=None, titles=True):
         _sci_axis(a)
     ax.legend(frameon=False)
     if titles:
-        ax.set_title("Saturation recovery" if t1 else "Echo decay" + (" (FT, summed over the z-window)" if res.get("mode") == "ft" else " (phased, integrated)"))
+        ax.set_title("Saturation recovery" if t1 else "Echo decay" + ((" (summed over the position window)" if (res.get("ft") or {}).get("profiles") else " (FT, summed over the z-window)") if res.get("mode") == "ft" else " (phased, integrated)"))
     fig.tight_layout()
     return fig
 
@@ -529,6 +529,19 @@ def ft_profile_map_figure(res, titles=True):
     ax.set_xlabel("z (µm)")
     ax.set_ylabel("|Σ echoes| (arb.)")
     _sci_axis(ax)
+    mep = (res.get("spatial") or {}).get("multiexp")
+    if ft.get("profiles") and mep:                           # the T2-independent amount at each position: the fitted amplitude at t = 0, on its own axis
+        axb = ax.twinx()
+        tot = np.array([np.nan if v is None else v for v in mep["total_amplitude"]], float)
+        axb.plot(mep["z_um"], tot, "o-", ms=3, color=_ORANGE)
+        axb.set_ylabel("fitted amplitude (arb.)", color=_ORANGE)
+        rng = robust_ylim([tot])                             # a few unstable fits must not squash the axis (same rule as the spatial amplitude plot)
+        if rng:
+            axb.set_ylim(rng[0], rng[1])
+            for _, i, v in rng[2]:
+                axb.plot(mep["z_um"][i], rng[1] - 0.03 * (rng[1] - rng[0]) if v > 0 else rng[0] + 0.03 * (rng[1] - rng[0]), marker="^" if v > 0 else "v", ms=7, color=_ORANGE, mec="black")
+        else:
+            axb.set_ylim(bottom=min(0.0, float(np.nanmin(tot))) if np.isfinite(tot).any() else 0.0)
     m = ax2.pcolormesh(t[np.asarray(h["echo_idx"], int)], np.asarray(h["z_um"], float), np.asarray(h["mag"], float), shading="auto", cmap="viridis")
     fig.colorbar(m, ax=ax2, label="|S|")
     ax2.set_ylim(w1, w0)                                         # + z is down, toward the magnet
@@ -536,7 +549,7 @@ def ft_profile_map_figure(res, titles=True):
     ax2.set_ylabel("z (µm)")
     if titles:
         ax.set_title("Spatial profile")
-        ax2.set_title("Echo magnitude after FT")
+        ax2.set_title("Echo magnitude at each position" if ft.get("profiles") else "Echo magnitude after FT")
     fig.tight_layout()
     return fig
 

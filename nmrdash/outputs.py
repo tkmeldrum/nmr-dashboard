@@ -268,6 +268,18 @@ def write_figures(d, res, mcmc=None, boot=None, fmt="png", dpi=150, titles=True,
 
 # ── summary.md ───────────────────────────────────────────────────────────────
 
+def spatial_description(ft):
+    """(heading, text) for the spatial analysis section of the summary and the report: an FT of each echo, or a profiles scan."""
+    common = (f"window {F.fmt(ft['window'][0])} to {F.fmt(ft['window'][1])} µm; +z is towards the magnet. Positions below {F.fmt(ft['min_signal_pct'])}% of the profile maximum are not fitted. "
+              f"Exponential fits: {ft['n_positions_kept']} of {ft['n_positions']} positions; ILT: {ft['n_ilt_positions_kept']} of {ft['n_ilt_positions']}.")
+    if ft.get("profiles"):
+        return ("Spatial analysis (position profiles)",
+                f"CPMG at each of {ft['nfft']} lift positions, step {F.fmt(ft['zf_step_um'])} µm (resolution setting {F.fmt(ft['resolution_um'])} µm); z = 0 at the greatest depth of the scan "
+                f"({F.fmt(ft['z_origin_depth_um'])} µm), z = that depth minus the lift position; {common}")
+    return ("Spatial analysis (FT)",
+            f"{ft['nucleus']}, G = {ft['G']} T/m, zero-fill ×2^{ft['zero_fill']} → {ft['nfft']} points (Δz = {F.fmt(ft['zf_step_um'])} µm); natural resolution {F.fmt(ft['resolution_um'])} µm; {common}")
+
+
 def all_models_rows(mx, sym):
     """The all-models comparison as text rows (shared by the summary and the PDF report): the model and ΔBIC on a model's first row only."""
     rows, seen = [], set()
@@ -451,10 +463,8 @@ def summary_markdown(res, prov, mcmc=None, boot=None, files=(), warnings=()):
             L += [f"> Dotted lines and diamonds are the multi-exponential fit components (an independent least-squares fit, not ILT peaks): each sits at its fitted T2, drawn at the height an ILT peak holding the same amount of signal would have. A diamond on a peak top means the two methods agree; an offset in T2 or height is expected, since ILT peaks broaden and shift with α.", ""]
     ft, sp = res.get("ft"), res.get("spatial") or {}
     if ft:
-        L += ["## Spatial analysis (FT)", "", f"{ft['nucleus']}, G = {ft['G']} T/m, zero-fill ×2^{ft['zero_fill']} → {ft['nfft']} points (Δz = {F.fmt(ft['zf_step_um'])} µm); "
-              f"natural resolution {F.fmt(ft['resolution_um'])} µm; window {F.fmt(ft['window'][0])} to {F.fmt(ft['window'][1])} µm; "
-              f"+z is towards the magnet. Positions below {F.fmt(ft['min_signal_pct'])}% of the profile maximum are not fitted. "
-              f"Exponential fits: {ft['n_positions_kept']} of {ft['n_positions']} positions; ILT: {ft['n_ilt_positions_kept']} of {ft['n_ilt_positions']}.", ""]
+        head, text = spatial_description(ft)
+        L += [f"## {head}", "", text, ""]
     L += _uncertainty_md(mcmc, boot)
     L += ["## Provenance", "", *[f"- {line}" for line in provenance.describe(prov)], "- full detail: `provenance.json`; the settings used: `params_used.toml`", ""]
     if files:

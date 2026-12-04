@@ -23,7 +23,12 @@ DATA_FILES = ("data.2d", "data2D_Cp.2d", "data2D.dat", "data.dat")      # the ma
 
 def _data_file(folder):
     """The file whose modification time says when the data were written: the first of DATA_FILES that exists."""
-    return next((f for f in (Path(folder) / n for n in DATA_FILES) if f.is_file()), None)
+    folder = Path(folder)
+    found = next((f for f in (folder / n for n in DATA_FILES) if f.is_file()), None)
+    if found is None:                                              # a profiles scan (CPMGFast): <expName>.2d next to <expName>-position.1d
+        found = next((p.with_name(p.name[: -len("-position.1d")] + ".2d") for p in sorted(folder.glob("*-position.1d"))
+                      if p.with_name(p.name[: -len("-position.1d")] + ".2d").is_file()), None)
+    return found
 
 
 def _resolve(path):
@@ -94,6 +99,9 @@ def run_dataset(folder, params=None, *, params_text=None, params_path=None, rel_
             row.update(n_echoes=raw["n_echoes"], n_points=raw["n_tau"], mode="t2d")
             settings, options = P.to_settings_t2d(p, info["defaults"]["gradient"])
         else:
+            if info.get("profiles"):                                    # a profiles scan is position-resolved by nature, whatever processing.echo says
+                p = {**p, "processing": {**p["processing"], "echo": "ft"}}
+                row["mode"] = "ft"
             row.update(n_echoes=raw["n_echoes"], n_points=raw["n_points"], echo_time_us=info["params_all"].get("echoTime"))
             settings, options = P.to_settings(p, raw["echo_time_s"], info["defaults"]["nucleus"], info["defaults"]["G"])
         row["exclude_first"] = settings.get("exclude_first", 0)

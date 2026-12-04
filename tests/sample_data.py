@@ -47,3 +47,25 @@ TECMAG_SERIES_CLEAN, TECMAG_SERIES_SNR30 = DATA / "tecmag_cpmg_power_series_clea
 SNR_LEVELS = (100, 30, 10)
 KEA = {(kind, snr): DATA / f"kea_{kind}_snr{snr}" for kind in ("cpmg", "t1", "t2d") for snr in SNR_LEVELS}
 TECMAG = {(kind, snr): DATA / f"tecmag_{kind}_snr{snr}.tnt" for kind in ("cpmg", "t1", "t2d") for snr in SNR_LEVELS}
+
+
+def cpmg_profiles(d, depth_start=1000.0, depth_stop=300.0, step=-20.0, n_echo=64, echo_us=86.75, centre_depth=620.0, width_um=45.0, T2_s=0.004, noise=0.002, seed=5, phase_deg=40.0):
+    """A synthetic CPMG profiles scan (Kea CPMGFast) in folder d: a layer centred at `centre_depth` with one T2, a complex decay at each lift position (depth decreasing during the scan)."""
+    import numpy as np
+    from make_synthetic_data import write_acqu_par
+    d = Path(d)
+    d.mkdir(parents=True, exist_ok=True)
+    depth = np.arange(depth_start, depth_stop + step / 2, step)
+    te = echo_us * 1e-6 * np.arange(1, n_echo + 1)
+    amp = np.exp(-0.5 * ((depth - centre_depth) / width_um) ** 2)
+    rng = np.random.default_rng(seed)
+    S = np.outer(np.exp(-te / T2_s), amp) * np.exp(1j * np.radians(phase_deg))
+    S = S + noise * (rng.standard_normal(S.shape) + 1j * rng.standard_normal(S.shape))
+    write_acqu_par(d / "acqu.par", {"experiment": "CPMGFast", "expName": "scan", "echoTime": echo_us, "nrEchoes": n_echo, "nrSteps": len(depth), "initDepth": depth_start, "finalDepth": depth_stop,
+                                    "stepSize": step, "resolution": 20, "b1Freq": 19.44, "dwellTime": 0.5, "nrPnts": 98})
+    write_kea_binary(d / "scan.2d", S, 501)
+    write_kea_binary(d / "scan-position.1d", depth, 500)
+    return d
+
+
+PRIVATE_PROFILES = ROOT / "tests" / "data_private" / "cpmg_profiles_4"      # a real scan (gitignored: not in the repository and never on the site)

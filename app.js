@@ -246,7 +246,17 @@ async function readDatasetFiles(ds) {
     files[name] = await file.arrayBuffer();
     written[name] = file.lastModified;
   }
-  const timestampMs = written["data.2d"] ?? written["data2D_Cp.2d"] ?? written["data2D.dat"] ?? written["data.dat"] ?? null;
+  let profilesWritten = null;                              // a profiles scan (CPMGFast): <name>.2d next to <name>-position.1d
+  for (const pos of ds.files.filter((f) => f.name.endsWith("-position.1d"))) {
+    const data = ds.files.find((f) => f.name === pos.name.slice(0, -"-position.1d".length) + ".2d");
+    if (!data) continue;
+    for (const entry of [pos, data]) {
+      const file = await entry.getFile();
+      files[entry.name] = await file.arrayBuffer();
+      if (entry === data) profilesWritten = file.lastModified;
+    }
+  }
+  const timestampMs = written["data.2d"] ?? written["data2D_Cp.2d"] ?? written["data2D.dat"] ?? written["data.dat"] ?? profilesWritten;
   return { files, timestampMs };
 }
 state.readDatasetFiles = readDatasetFiles;
