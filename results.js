@@ -90,19 +90,19 @@ function renderFt(r) {
   const mep = r.spatial && r.spatial.multiexp;
   if (f.profiles && mep) {                                                  // the T2-independent amount at each position: the fitted amplitude at t = 0, on its own axis
     prof.push({ x: mep.z_um, y: mep.total_amplitude, yaxis: "y2", mode: "lines+markers", name: "fitted amplitude (t = 0)", line: { color: COLORS.orange }, marker: { size: 6, color: COLORS.orange } });
-    rrp = $("sp-fullrange").checked ? null : robustRange([mep.total_amplitude]);      // a few unstable fits must not squash the axis (same rule as the spatial plots)
+    rrp = $("sp-hide-outliers").checked ? robustRange([mep.total_amplitude]) : null;      // a few unstable fits must not squash the axis (same rule as the spatial plots)
     if (rrp) prof.push({ ...offScaleTrace(rrp, mep.z_um, () => "fitted amplitude", [COLORS.orange]), yaxis: "y2" });
   }
   Plotly.react("plot-profile", prof, {
     ...base, showlegend: !!(f.profiles && mep),
     ...(f.profiles && mep ? { yaxis2: { overlaying: "y", side: "right", title: { text: "fitted amplitude (arb.)", font: { color: COLORS.orange } }, rangemode: "tozero", showgrid: false, ...(rrp ? { range: rrp.range, autorange: false } : {}) }, legend: { orientation: "h", y: -0.25 } } : {}),
-    xaxis: { ...base.xaxis, range: [v0, v1] },                             // the window set on the Process tab (a profiles scan: the whole scan)
+    xaxis: f.profiles ? base.xaxis : { ...base.xaxis, range: [v0, v1] },    // the window set on the Process tab (a profiles scan: autorange, every position is in the data)
     shapes: [{ type: "rect", xref: "x", yref: "paper", x0: w0, x1: w1, y0: 0, y1: 1, fillcolor: COLORS.orange, opacity: 0.18, line: { width: 0 } }],
   }, CFG);
   const t = r.decay.t, h = f.heat;
   const base2 = baseLayout(f.profiles ? "Echo magnitude at each position" : "Echo magnitude after FT", "Echo time (s)", "z (µm)");
   Plotly.react("plot-ftmap", [{ type: "heatmap", z: h.mag, x: h.echo_idx.map((i) => t[i]), y: h.z_um, colorscale: "Viridis", colorbar: { title: "|S|" }, zsmooth: false }],
-    { ...base2, yaxis: { ...base2.yaxis, range: [v1, v0] } }, CFG);            // +z points down, toward the magnet
+    { ...base2, yaxis: f.profiles ? { ...base2.yaxis, autorange: "reversed" } : { ...base2.yaxis, range: [v1, v0] } }, CFG);            // +z points down, toward the magnet
   $("ftmap-note").textContent = f.profiles ? `${f.nfft} lift positions, Δz = ${fmt(f.zf_step_um)} µm; + z is down.`
     : `Full zero-filled grid (${f.nfft} points, Δz = ${fmt(f.zf_step_um)} µm); natural resolution ${fmt(f.resolution_um)} µm; + z is down.`;
 }
@@ -113,11 +113,11 @@ function renderSpatial(r) {
   $("spatial-results").hidden = !sp;
   if (!sp) return;
   const f = r.ft, linear = $("sp-linear").checked;
-  const [w0, w1] = f.view || f.window;
+  const [w0, w1] = f.window;
   // every spatial plot uses the window chosen on the Process tab (a profiles scan: the whole scan)
   const zl = (title, yt, extra = {}) => {
     const b = baseLayout(title, "z (µm)", yt, extra);
-    return { ...b, xaxis: { ...b.xaxis, range: [w0, w1] } };
+    return f.profiles ? b : { ...b, xaxis: { ...b.xaxis, range: [w0, w1] } };
   };
   const il0 = sp.ilt;
   $("spatial-stats").textContent =
@@ -139,7 +139,7 @@ function renderSpatial(r) {
       error_y: { type: "data", array: bars(me.T2_se[k], me.T2[k]), visible: true, thickness: 1, color: palette[k] },
     }));
     if (me.n > 1) traces.push({ x: z, y: me.mean_T2, name: "mean T₂", mode: "lines", line: { color: COLORS.grey, dash: "dot", width: 2 } });
-    const rt = linear && !$("sp-fullrange").checked ? robustRange(me.T2) : null;          // on the log axis an outlier costs little, so only the linear axis is rescaled
+    const rt = linear && $("sp-hide-outliers").checked ? robustRange(me.T2) : null;          // on the log axis an outlier costs little, so only the linear axis is rescaled
     const t2Layout = zl("T₂ vs position (multi-exponential)", "T₂ (s)", { yaxis: { ...t2, ...T2_AXIS(linear) } });
     if (rt) {
       traces.push(offScaleTrace(rt, z, (k) => label(k), palette));
@@ -152,7 +152,7 @@ function renderSpatial(r) {
       error_y: { type: "data", array: bars(me.A_se[k], me.A[k]), visible: true, thickness: 1, color: palette[k] },
     }));
     if (me.n > 1) amps.push({ x: z, y: me.total_amplitude, name: "total", mode: "lines", line: { color: COLORS.grey, width: 2 } });
-    const full = $("sp-fullrange").checked, rr = full ? null : robustRange(me.A);      // the total line is not used for the range: it is the sum of the components
+    const rr = $("sp-hide-outliers").checked ? robustRange(me.A) : null;      // the total line is not used for the range: it is the sum of the components
     const ampLayout = zl("Amplitude vs position", "Amplitude (arb.)");
     if (rr) {
       amps.push(offScaleTrace(rr, z, (k) => (me.n === 1 ? "A" : `A${k + 1}`), palette));
@@ -160,7 +160,7 @@ function renderSpatial(r) {
     }
     Plotly.react("plot-sp-amp", amps, ampLayout, CFG);
     $("sp-amp-note").hidden = !rr;
-    if (rr) $("sp-amp-note").textContent = `${rr.outliers.length} amplitude${rr.outliers.length > 1 ? "s are" : " is"} far larger than the rest and drawn as triangles at the edge (largest ${fmtSci(Math.max(...rr.outliers.map((p) => Math.abs(p.v))))}); such fits are usually poorly constrained. Tick "full range" to show them.`;
+    if (rr) $("sp-amp-note").textContent = `${rr.outliers.length} amplitude${rr.outliers.length > 1 ? "s are" : " is"} far larger than the rest and drawn as triangles at the edge (largest ${fmtSci(Math.max(...rr.outliers.map((p) => Math.abs(p.v))))}); such fits are usually poorly constrained. Untick "hide outliers" to show them.`;
   }
 
   $("card-sp-chi2").hidden = !me;
@@ -520,5 +520,5 @@ export function initResults() {
   $("collapse-all").addEventListener("click", () => sections().forEach((d) => { d.open = false; }));
   $("fit-log").addEventListener("change", renderResults);
   $("sp-linear").addEventListener("change", renderResults);
-  $("sp-fullrange").addEventListener("change", renderResults);
+  $("sp-hide-outliers").addEventListener("change", renderResults);
 }

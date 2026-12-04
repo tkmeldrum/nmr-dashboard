@@ -166,28 +166,13 @@ def ilt_figure(res, titles=True):
     return fig
 
 
-OUTLIER_FACTOR = 3     # a value within this many times the 90th percentile of |value| is typical (results.js uses the same rule)
-
-
-def robust_ylim(rows):
-    """(lo, hi, outliers) for the y-axis of values that may contain a few wildly large ones, or None when there are none.
-
-    rows: one array per component. The range covers 0 and every typical value (|v| <= OUTLIER_FACTOR x the 90th percentile of |v|), with headroom;
-    outliers is a list of (row, index, value) that fall outside it.
-    """
-    vals = [(k, i, v) for k, row in enumerate(rows) for i, v in enumerate(row) if np.isfinite(v)]
-    if len(vals) < 8:
-        return None
-    ref = float(np.percentile([abs(v) for _, _, v in vals], 90))
-    if not ref > 0:
-        return None
-    typical = [v for _, _, v in vals if abs(v) <= OUTLIER_FACTOR * ref]
-    outliers = [(k, i, v) for k, i, v in vals if abs(v) > OUTLIER_FACTOR * ref]
-    if not outliers:
-        return None
-    lo, hi = min(0.0, min(typical)), max(0.0, max(typical))
-    pad = 0.1 * ((hi - lo) or ref)
-    return (lo - pad if lo < 0 else 0.0), hi + pad, outliers
+def _view(ft):
+    """x (z) limits for the spatial plots: the FT window, or for a profiles scan the whole scan with a little room at the ends."""
+    v0, v1 = ft.get("view") or ft["window"]
+    if ft.get("profiles"):
+        pad = 0.05 * (v1 - v0)
+        return v0 - pad, v1 + pad
+    return v0, v1
 
 
 def spatial_figure(res, titles=True):
@@ -201,14 +186,13 @@ def spatial_figure(res, titles=True):
     ax.set_xlabel("z (µm)")
     ax.set_ylabel("|Σ echoes| (arb.)")
     _sci_axis(ax)
-    ax.set_xlim(*(ft.get("view") or ft["window"]))
+    ax.set_xlim(*_view(ft))
     if titles:
         ax.set_title("Spatial profile")
     me = sp.get("multiexp")
     if me:
         z = np.asarray(me["z_um"], float)
         ax2, ax3 = axes[0][1], axes[1][0]
-        amp_rows = []
         for k, (T, se, A, ase) in enumerate(zip(me["T2"], me["T2_se"], me["A"], me["A_se"])):
             col = (_BLUE, _ORANGE, _GREEN, _PURPLE)[k % 4]
             T = np.array([np.nan if v is None else v for v in T], float)
@@ -218,23 +202,15 @@ def spatial_figure(res, titles=True):
             good = np.isfinite(se) & (se <= 10 * np.abs(T))
             ax2.errorbar(z, T, yerr=np.where(good, se, 0), fmt="o", ms=4, color=col, lw=1, label=f"T$_2$,{k + 1}" if me["n"] > 1 else "T$_2$")
             ax3.errorbar(z, A, yerr=np.where(np.isfinite(ase), ase, 0), fmt="o", ms=4, color=col, lw=1)
-            amp_rows.append(A)
         _log_t2_axis(ax2, "y")
         ax2.set_xlabel("z (µm)")
         ax2.set_ylabel("T$_2$ (s)")
         ax2.legend(frameon=False)
-        ax2.set_xlim(*(ft.get("view") or ft["window"]))
-        ax3.set_xlim(*(ft.get("view") or ft["window"]))
+        ax2.set_xlim(*_view(ft))
+        ax3.set_xlim(*_view(ft))
         ax3.set_xlabel("z (µm)")
         ax3.set_ylabel("Amplitude (arb.)")
         _sci_axis(ax3)
-        rng = robust_ylim(amp_rows)
-        if rng:                                      # a few wildly large (poorly constrained) fits would squash the rest: scale to the typical values, triangles mark the others
-            lo, hi, out = rng
-            ax3.set_ylim(lo, hi)
-            for k, i, v in out:
-                ax3.plot(z[i], hi - 0.03 * (hi - lo) if v > 0 else lo + 0.03 * (hi - lo), marker="^" if v > 0 else "v", ms=7, color=(_BLUE, _ORANGE, _GREEN, _PURPLE)[k % 4], mec="black", clip_on=False)
-            ax3.text(0.99, 0.02, f"{len(out)} off-scale point{'s' if len(out) > 1 else ''} (▲)", transform=ax3.transAxes, ha="right", va="bottom", fontsize=7, color=_GREY)
         if titles:
             ax2.set_title("T$_2$ vs position (multi-exponential)")
             ax3.set_title("Amplitude vs position")
@@ -249,7 +225,7 @@ def spatial_figure(res, titles=True):
             ax4.plot(z, [np.nan if v is None else v for v in il["band_mean_T2"][k]], lw=2, color=("white", _ORANGE, _PURPLE, "#56B4E9")[k % 4],
                      label=f"peak {b['t2_peak']:.1e}".replace("e-0", "e-"))
         _log_t2_axis(ax4, "y")
-        ax4.set_xlim(*(ft.get("view") or ft["window"]))
+        ax4.set_xlim(*_view(ft))
         ax4.set_xlabel("z (µm)")
         ax4.set_ylabel("T$_2$ (s)")
         ax4.legend(frameon=False, fontsize=7, loc="upper right")
@@ -522,7 +498,7 @@ def ft_profile_map_figure(res, titles=True):
     t = np.asarray(res["decay"]["t"], float)
     h = ft["heat"]
     w0, w1 = ft["window"]
-    v0, v1 = ft.get("view") or ft["window"]
+    v0, v1 = _view(ft)
     fig, (ax, ax2) = plt.subplots(1, 2, figsize=(11, 4.6))
     ax.plot(ft["z_um"], ft["profile"], color=_BLUE)
     ax.axvspan(w0, w1, color=_ORANGE, alpha=0.15, lw=0)
@@ -536,13 +512,7 @@ def ft_profile_map_figure(res, titles=True):
         tot = np.array([np.nan if v is None else v for v in mep["total_amplitude"]], float)
         axb.plot(mep["z_um"], tot, "o-", ms=3, color=_ORANGE)
         axb.set_ylabel("fitted amplitude (arb.)", color=_ORANGE)
-        rng = robust_ylim([tot])                             # a few unstable fits must not squash the axis (same rule as the spatial amplitude plot)
-        if rng:
-            axb.set_ylim(rng[0], rng[1])
-            for _, i, v in rng[2]:
-                axb.plot(mep["z_um"][i], rng[1] - 0.03 * (rng[1] - rng[0]) if v > 0 else rng[0] + 0.03 * (rng[1] - rng[0]), marker="^" if v > 0 else "v", ms=7, color=_ORANGE, mec="black")
-        else:
-            axb.set_ylim(bottom=min(0.0, float(np.nanmin(tot))) if np.isfinite(tot).any() else 0.0)
+        axb.set_ylim(bottom=min(0.0, float(np.nanmin(tot))) if np.isfinite(tot).any() else 0.0)
     m = ax2.pcolormesh(t[np.asarray(h["echo_idx"], int)], np.asarray(h["z_um"], float), np.asarray(h["mag"], float), shading="auto", cmap="viridis")
     fig.colorbar(m, ax=ax2, label="|S|")
     ax2.set_ylim(v1, v0)                                         # + z is down, toward the magnet
