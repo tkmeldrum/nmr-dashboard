@@ -51,7 +51,7 @@ function applyProfilesUi(prof) {
   const note = $("profiles-note");
   note.hidden = !prof;
   note.textContent = prof ? "CPMG profiles: a CPMG was acquired at each lift position, so the decays are already position-resolved. z = 0 is the greatest depth of the scan and +z is towards the magnet. " +
-    "The window is automatic (where the profile exceeds 10% of its maximum) and the fits run at every measured position; positions with less than the minimum signal below are skipped." : "";
+    "Every measured position is shown in the plots; the exponential fits and the ILT map skip positions whose signal is below the minimum below (they would only fit noise)." : "";
 }
 
 export function initT2dDefaults(r) {

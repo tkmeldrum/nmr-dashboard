@@ -201,7 +201,7 @@ def spatial_figure(res, titles=True):
     ax.set_xlabel("z (µm)")
     ax.set_ylabel("|Σ echoes| (arb.)")
     _sci_axis(ax)
-    ax.set_xlim(*ft["window"])
+    ax.set_xlim(*(ft.get("view") or ft["window"]))
     if titles:
         ax.set_title("Spatial profile")
     me = sp.get("multiexp")
@@ -223,8 +223,8 @@ def spatial_figure(res, titles=True):
         ax2.set_xlabel("z (µm)")
         ax2.set_ylabel("T$_2$ (s)")
         ax2.legend(frameon=False)
-        ax2.set_xlim(*ft["window"])
-        ax3.set_xlim(*ft["window"])
+        ax2.set_xlim(*(ft.get("view") or ft["window"]))
+        ax3.set_xlim(*(ft.get("view") or ft["window"]))
         ax3.set_xlabel("z (µm)")
         ax3.set_ylabel("Amplitude (arb.)")
         _sci_axis(ax3)
@@ -249,7 +249,7 @@ def spatial_figure(res, titles=True):
             ax4.plot(z, [np.nan if v is None else v for v in il["band_mean_T2"][k]], lw=2, color=("white", _ORANGE, _PURPLE, "#56B4E9")[k % 4],
                      label=f"peak {b['t2_peak']:.1e}".replace("e-0", "e-"))
         _log_t2_axis(ax4, "y")
-        ax4.set_xlim(*ft["window"])
+        ax4.set_xlim(*(ft.get("view") or ft["window"]))
         ax4.set_xlabel("z (µm)")
         ax4.set_ylabel("T$_2$ (s)")
         ax4.legend(frameon=False, fontsize=7, loc="upper right")
@@ -522,10 +522,11 @@ def ft_profile_map_figure(res, titles=True):
     t = np.asarray(res["decay"]["t"], float)
     h = ft["heat"]
     w0, w1 = ft["window"]
+    v0, v1 = ft.get("view") or ft["window"]
     fig, (ax, ax2) = plt.subplots(1, 2, figsize=(11, 4.6))
     ax.plot(ft["z_um"], ft["profile"], color=_BLUE)
     ax.axvspan(w0, w1, color=_ORANGE, alpha=0.15, lw=0)
-    ax.set_xlim(w0, w1)
+    ax.set_xlim(v0, v1)
     ax.set_xlabel("z (µm)")
     ax.set_ylabel("|Σ echoes| (arb.)")
     _sci_axis(ax)
@@ -544,7 +545,7 @@ def ft_profile_map_figure(res, titles=True):
             axb.set_ylim(bottom=min(0.0, float(np.nanmin(tot))) if np.isfinite(tot).any() else 0.0)
     m = ax2.pcolormesh(t[np.asarray(h["echo_idx"], int)], np.asarray(h["z_um"], float), np.asarray(h["mag"], float), shading="auto", cmap="viridis")
     fig.colorbar(m, ax=ax2, label="|S|")
-    ax2.set_ylim(w1, w0)                                         # + z is down, toward the magnet
+    ax2.set_ylim(v1, v0)                                         # + z is down, toward the magnet
     ax2.set_xlabel("Echo time (s)")
     ax2.set_ylabel("z (µm)")
     if titles:

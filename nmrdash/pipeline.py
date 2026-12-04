@@ -211,6 +211,10 @@ def load(dirpath, timestamp_ms=None, fallback_to_mtime=True, record=None, sequen
         seq["reason"] = reason
     elif seq["kind"] == "cpmg":
         is_cpmg, reason = check_cpmg(params, header)
+        if not is_cpmg and sequences.normalise(params.get("experiment")) == "cpmgfast":
+            have = ", ".join(sorted(p.name for p in d.iterdir() if p.suffix in (".2d", ".1d"))) or "no .2d or .1d files"
+            name = params.get("expName") or "<expName>"
+            reason = f'CPMGFast (profiles): expected "{name}.2d" and "{name}-position.1d" next to acqu.par; found {have}'
         seq["supported"] = is_cpmg
         seq["reason"] = reason
     else:
@@ -331,27 +335,26 @@ def _run_ft(cfg, skip=0):
 def _run_profiles(cfg, skip=0):
     """The position-resolved analysis of a profiles scan: the same outputs as _run_ft, with the decays measured at each lift position instead of an FFT.
 
-    The z-window is the region where the profile exceeds 10% of its maximum, the fits run at every measured position (spacing = the step of the scan), and positions whose signal is below
-    min_signal_pct of the profile maximum are skipped. Settings that belong to the FT (nucleus, G, zero-fill, window, spacing) are not used.
+    Every measured position is kept and shown (ft["view"] is the whole scan). Positions whose signal is below min_signal_pct of the profile maximum are not fitted, and the decay
+    summed over the positions that are fitted is the bulk decay; ft["window"] is the span of those positions. Settings that belong to the FT (nucleus, G, zero-fill, window, spacing) are not used.
     """
     L = _STATE["profiles"]
     z, S = L["z_um"], L["S"]
     S_fit = S[:, skip:]
     prof = echoes.profile(S_fit)
-    z0, z1 = echoes.auto_window(z, prof)
-    y = echoes.window_decay(S, z, z0, z1)
     step = L["step_um"]
-    idx = echoes.position_indices(z, z0, z1, step * 0.999)
-    idx_ilt = echoes.grid_indices(z, z0, z1)
+    idx = idx_ilt = np.arange(len(z))                                    # every measured position
     es = max(1, int(np.ceil(S.shape[1] * len(z) / HEAT_MAX_CELLS)))
     min_sig = float(cfg.get("min_signal_pct", DEFAULT_MIN_SIGNAL_PCT)) / 100
     sig = prof / prof.max() if prof.max() > 0 else np.zeros_like(prof)
-    keep, keep_ilt = sig[idx] >= min_sig, sig[idx_ilt] >= min_sig
+    keep = keep_ilt = sig >= min_sig
     if not keep.any():
         raise ValueError(f"No position has signal above {min_sig:.0%} of the profile maximum; lower the threshold.")
+    z0, z1 = float(z[keep].min()), float(z[keep].max())
+    y = S[keep].sum(axis=0).real                                          # the bulk decay: the positions that have signal
     nuc, _ = constants.nucleus_of(_STATE["params"])
     ft_out = {
-        "profiles": True, "z_um": z, "profile": prof, "window": [float(z0), float(z1)], "window_auto": True,
+        "profiles": True, "z_um": z, "profile": prof, "window": [z0, z1], "view": [float(z[0]), float(z[-1])], "window_auto": True,
         "nucleus": nuc, "gamma_mhz_per_t": None, "G": None, "zero_fill": 0, "center_point": None, "nfft": len(z), "zf_step_um": step,
         "resolution_um": L["resolution_um"], "spacing_um": step, "spacing_auto": True, "n_positions": len(idx), "n_ilt_positions": len(idx_ilt),
         "min_signal_pct": min_sig * 100, "n_positions_kept": int(keep.sum()), "n_ilt_positions_kept": int(keep_ilt.sum()),
@@ -360,7 +363,7 @@ def _run_profiles(cfg, skip=0):
     }
     positions = {"me": (z[idx], echoes.position_decays(S_fit, idx), keep, echoes.position_noise(S_fit, idx), echoes.position_noise_series(S_fit, idx)),
                  "ilt": (z[idx_ilt], echoes.position_decays(S_fit, idx_ilt), keep_ilt, echoes.position_noise(S_fit, idx_ilt))}
-    return y, L["phase_deg"], ft_out, positions, echoes.window_noise_series(S_fit, z, float(z0), float(z1))
+    return y, L["phase_deg"], ft_out, positions, (S_fit[keep].sum(axis=0).imag if np.iscomplexobj(S_fit) else None)
 
 
 def _t2d_cfg(settings):

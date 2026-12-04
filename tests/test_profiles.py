@@ -30,7 +30,10 @@ def test_profiles_are_processed_per_position_whatever_the_echo_setting_says(tmp_
     r = process(SETTINGS)                                                           # echo "integrate" is overridden: the data are position-resolved already
     assert r["mode"] == "ft" and r["ft"]["profiles"] is True
     lo, hi = r["ft"]["window"]
-    assert lo < 380 < hi
+    assert lo < 380 < hi and (lo, hi) != tuple(r["ft"]["view"])                    # the fitted span is narrower than what is shown
+    assert r["ft"]["view"] == [0.0, 700.0] and r["ft"]["n_positions"] == 36          # every measured position is kept and drawn
+    assert r["ft"]["n_positions_kept"] < 36                                          # only those with signal are fitted
+    assert len(r["spatial"]["multiexp"]["z_um"]) == 36 and not all(r["spatial"]["multiexp"]["ok"])
     sp = r["spatial"]["multiexp"]
     z, T2, A = np.array(sp["z_um"]), np.array(sp["T2"][0], float), np.array(sp["A"][0], float)
     centre = (np.abs(z - 380) <= 20) & np.isfinite(T2)
@@ -58,7 +61,7 @@ def test_a_scan_without_its_position_file_is_declined_with_a_reason(tmp_path):
     folder = cpmg_profiles(tmp_path / "s")
     (folder / "scan-position.1d").unlink()
     info = load(folder)
-    assert not info["supported"] and "data.2d" in info["reason"]
+    assert not info["supported"] and "CPMGFast" in info["reason"]
 
 
 @pytest.mark.skipif(not PRIVATE_PROFILES.is_dir(), reason="the private profiles example is not in this checkout")
@@ -71,3 +74,10 @@ def test_the_real_profiles_scan_loads_and_is_fitted():
     assert r["ft"]["profiles"] and r["ft"]["n_positions_kept"] >= 5
     assert 300 < np.array(r["ft"]["z_um"])[np.argmax(r["ft"]["profile"])] < 460                  # the layer sits near depth 620 (z = 380)
     assert all(c["T2"] > 0 for c in r["multiexp"]["selected"]["components"])
+
+
+def test_the_reason_names_the_files_a_cpmgfast_folder_needs(tmp_path):
+    folder = cpmg_profiles(tmp_path / "s")
+    (folder / "scan.2d").unlink()
+    info = load(folder)
+    assert not info["supported"] and 'expected "scan.2d" and "scan-position.1d"' in info["reason"] and "scan-position.1d" in info["reason"].split("found")[1]

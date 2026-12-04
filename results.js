@@ -78,11 +78,11 @@ function renderFt(r) {
   let rrp = null;
   $("ft-results").hidden = !r.ft;
   if (!r.ft) return;
-  const f = r.ft, [w0, w1] = f.window;
+  const f = r.ft, [w0, w1] = f.window, [v0, v1] = f.view || f.window;           // window: what is analysed; view: what is drawn (a profiles scan shows every measured position)
   const nuc = f.nucleus === "19F" ? "¹⁹F" : "¹H";
   $("ft-stats").textContent = f.profiles
     ? `CPMG at each of ${f.nfft} lift positions, step ${fmt(f.zf_step_um)} µm. z = 0 at the greatest depth of the scan (${fmt(f.z_origin_depth_um)} µm); +z is towards the magnet. ` +
-      `Window ${fmt(w0)} to ${fmt(w1)} µm (automatic: profile > 10% of max).`
+      `Every measured position is shown; the ${f.n_positions_kept} with signal ≥ ${fmt(f.min_signal_pct)}% of the profile maximum are fitted (they span ${fmt(w0)} to ${fmt(w1)} µm).`
     : `${nuc} (γ/2π = ${f.gamma_mhz_per_t} MHz/T), G = ${f.G} T/m, zero-fill ×2^${f.zero_fill} → ${f.nfft} points, ` +
       `echo centre at point ${f.center_point}. Window ${fmt(w0)} to ${fmt(w1)} µm${f.window_auto ? " (automatic: profile > 10% of max)" : ""}.`;
   const base = baseLayout("Spatial profile", "z (µm)", "|Σ echoes| (arb.)");
@@ -96,13 +96,13 @@ function renderFt(r) {
   Plotly.react("plot-profile", prof, {
     ...base, showlegend: !!(f.profiles && mep),
     ...(f.profiles && mep ? { yaxis2: { overlaying: "y", side: "right", title: { text: "fitted amplitude (arb.)", font: { color: COLORS.orange } }, rangemode: "tozero", showgrid: false, ...(rrp ? { range: rrp.range, autorange: false } : {}) }, legend: { orientation: "h", y: -0.25 } } : {}),
-    xaxis: { ...base.xaxis, range: [w0, w1] },                             // the window set on the Process tab
+    xaxis: { ...base.xaxis, range: [v0, v1] },                             // the window set on the Process tab (a profiles scan: the whole scan)
     shapes: [{ type: "rect", xref: "x", yref: "paper", x0: w0, x1: w1, y0: 0, y1: 1, fillcolor: COLORS.orange, opacity: 0.18, line: { width: 0 } }],
   }, CFG);
   const t = r.decay.t, h = f.heat;
   const base2 = baseLayout(f.profiles ? "Echo magnitude at each position" : "Echo magnitude after FT", "Echo time (s)", "z (µm)");
   Plotly.react("plot-ftmap", [{ type: "heatmap", z: h.mag, x: h.echo_idx.map((i) => t[i]), y: h.z_um, colorscale: "Viridis", colorbar: { title: "|S|" }, zsmooth: false }],
-    { ...base2, yaxis: { ...base2.yaxis, range: [w1, w0] } }, CFG);            // +z points down, toward the magnet
+    { ...base2, yaxis: { ...base2.yaxis, range: [v1, v0] } }, CFG);            // +z points down, toward the magnet
   $("ftmap-note").textContent = f.profiles ? `${f.nfft} lift positions, Δz = ${fmt(f.zf_step_um)} µm; + z is down.`
     : `Full zero-filled grid (${f.nfft} points, Δz = ${fmt(f.zf_step_um)} µm); natural resolution ${fmt(f.resolution_um)} µm; + z is down.`;
 }
@@ -113,8 +113,8 @@ function renderSpatial(r) {
   $("spatial-results").hidden = !sp;
   if (!sp) return;
   const f = r.ft, linear = $("sp-linear").checked;
-  const [w0, w1] = f.window;
-  // every spatial plot uses the window chosen on the Process tab
+  const [w0, w1] = f.view || f.window;
+  // every spatial plot uses the window chosen on the Process tab (a profiles scan: the whole scan)
   const zl = (title, yt, extra = {}) => {
     const b = baseLayout(title, "z (µm)", yt, extra);
     return { ...b, xaxis: { ...b.xaxis, range: [w0, w1] } };

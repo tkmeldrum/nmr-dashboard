@@ -270,7 +270,9 @@ def write_figures(d, res, mcmc=None, boot=None, fmt="png", dpi=150, titles=True,
 
 def spatial_description(ft):
     """(heading, text) for the spatial analysis section of the summary and the report: an FT of each echo, or a profiles scan."""
-    common = (f"window {F.fmt(ft['window'][0])} to {F.fmt(ft['window'][1])} µm; +z is towards the magnet. Positions below {F.fmt(ft['min_signal_pct'])}% of the profile maximum are not fitted. "
+    span = (f"every measured position is shown; the {ft['n_positions_kept']} fitted ones span {F.fmt(ft['window'][0])} to {F.fmt(ft['window'][1])} µm" if ft.get("profiles")
+            else f"window {F.fmt(ft['window'][0])} to {F.fmt(ft['window'][1])} µm")
+    common = (f"{span}; +z is towards the magnet. Positions below {F.fmt(ft['min_signal_pct'])}% of the profile maximum are not fitted. "
               f"Exponential fits: {ft['n_positions_kept']} of {ft['n_positions']} positions; ILT: {ft['n_ilt_positions_kept']} of {ft['n_ilt_positions']}.")
     if ft.get("profiles"):
         return ("Spatial analysis (position profiles)",
