@@ -45,7 +45,8 @@ export function renderRaw() {
   Plotly.react("plot-heat", [{
     type: "heatmap", z: mag, x: t, y: ys, colorscale: "Viridis",
     colorbar: { title: "|S|" },
-  }], baseLayout("Echo magnitude", "Echo time (s)", prof ? "z (µm)" : "Point within echo"), CFG);
+  }], baseLayout("Echo magnitude", "Echo time (s)", prof ? "z (µm)" : "Point within echo",
+     prof ? { yaxis: { ...baseLayout("", "", "").yaxis, title: "z (µm)", autorange: "reversed" } } : {}), CFG);          // +z (towards the magnet) at the bottom, as in the results
 
   const e = +$("echo-idx").value;
   $("echo-idx-out").textContent = `${e + 1} of ${raw.n_echoes} (t = ${+t[e].toPrecision(4)} s)`;
