@@ -7,6 +7,7 @@ blocks (compose), flowed onto pages (paginate), and only then drawn (render), so
 import base64
 import datetime
 import io
+import re
 import textwrap
 
 import numpy as np
@@ -172,9 +173,9 @@ def render(pages, scale, footer_left, footer_id):
                 ax.set_xlim(0, PAGE_W)
                 ax.set_ylim(PAGE_H, 0)
                 ax.axis("off")
-                ax.imshow(logo, extent=(PAGE_W - MARGIN - logo_w, PAGE_W - MARGIN, 0.12 + LOGO_H, 0.12), interpolation="antialiased", aspect="auto", zorder=1)
+                ax.imshow(logo, extent=(PAGE_W - MARGIN - logo_w, PAGE_W - MARGIN, 0.12 + LOGO_H, 0.12), interpolation="none", aspect="auto", zorder=1)
                 y = MARGIN
-                T = lambda x, yy, s, size, color=INK, weight="normal", ha="left": ax.text(x, yy, s, fontsize=size, color=color, fontweight=weight, ha=ha, va="top")
+                T = lambda x, yy, s, size, color=INK, weight="normal", ha="left": ax.text(x, yy, _minus(s), fontsize=size, color=color, fontweight=weight, ha=ha, va="top")
                 for b in blocks:
                     t = b["type"]
                     if t == "title":
@@ -224,7 +225,7 @@ def render(pages, scale, footer_left, footer_id):
                         w = b["width"] * scale * b.get("fit", 1.0)
                         h = w * a.shape[0] / a.shape[1]
                         x = MARGIN + (CONTENT_W - w) / 2
-                        ax.imshow(a, extent=(x, x + w, y + h, y), interpolation="antialiased", aspect="auto", zorder=1)
+                        ax.imshow(a, extent=(x, x + w, y + h, y), interpolation="none", aspect="auto", zorder=1)           # "none": the PDF keeps every pixel (any resampling is done at 72 dpi)
                         y += h
                         if b["caption"]:
                             T(PAGE_W / 2, y, b["caption"], SIZES["note"], MUTED, ha="center")
@@ -374,10 +375,18 @@ def _header(res, prov, kind):
                 "integrate": "each echo integrated"}.get(res.get("mode") if res.get("mode") in ("t1", "t2d", "ft") else "integrate")
     when = next((f["modified_utc"] for f in prov["inputs"] if f["name"] in ("data.2d", "data2D_Cp.2d", "data2D.dat", "data.dat") or f["name"].lower().endswith((".tnt", ".2d"))), None)
     nm = prov.get("nmrdash", {})
-    blocks = [title("Spinlab Data Analysis Report", prov.get("path") or prov.get("dataset")),
+    blocks = [title("Spinlab Data Analysis Report", _subtitle(prov)),
               table(None, [["Sequence", f"{experiment}", "Data acquired" if tecmag else "Data written", when or "unknown"], ["Analysis", analysis, "Processed", prov.get("created_utc", "?")],
                            ["Tool", f"nmrdash {nm.get('version', '?')} ({(nm.get('commit') or 'unknown')[:10]})", "Dataset file" if tecmag else "Dataset folder", prov.get("dataset") or "?"]], [1.0, 2.6, 1.0, 2.6], size="note")]
     return blocks
+
+
+_NEG = re.compile(r"(?<![\w.])-(?=[\d.])|(?<=\de)-(?=\d)")
+
+
+def _minus(text):
+    """A real minus sign (U+2212) for negative numbers: -10 and 1e-3 become −10 and 1e−3. A hyphen inside a word, a date or a file name is left alone."""
+    return _NEG.sub("−", str(text))
 
 
 def _duration(seconds):
@@ -400,7 +409,7 @@ def acquisition_rows(acq, res=None):
 
     def add(label, value, unit=""):
         if value is not None and value != "":
-            rows.append((label, f"{F.fmt(value, 5) if isinstance(value, (int, float)) and not isinstance(value, bool) else value}{(' ' + unit) if unit else ''}"))
+            rows.append((label, _minus(f"{F.fmt(value, 5) if isinstance(value, (int, float)) and not isinstance(value, bool) else value}{(' ' + unit) if unit else ''}")))
     add("Echo time", g("echoTime") if num(g("echoTime")) else None, "µs")
     add("Number of echoes", g("nrEchoes"))
     add("Repetition time", g("repTime") if num(g("repTime")) else None, "ms")
@@ -439,10 +448,19 @@ def _acquisition_blocks(prov, res):
     return [h2("Acquisition"), table(None, [[a, b, c, d] for (a, b), (c, d) in zip(left, right)], [1.55, 2.05, 1.55, 2.05], size="note")]
 
 
+def _subtitle(prov):
+    """What the experiment is called in the instrument's own terms: expName/expNr from acqu.par (the browser cannot see the real folder path); else the path or the dataset name."""
+    acq = prov.get("acquisition", {})
+    name, nr = acq.get("expName"), acq.get("expNr")
+    if name:
+        return f"{name}/{F.fmt(nr, 6) if isinstance(nr, (int, float)) and not isinstance(nr, bool) else nr}" if nr is not None else str(name)
+    return prov.get("path") or prov.get("dataset")
+
+
 def _footer(prov):
-    """Left side of the page footer: when the report was made and where the data are (a long path keeps its end)."""
+    """Left side of the page footer: when the report was made and which data it is about (the same name as the subtitle; a long path keeps its end)."""
     when = (prov.get("created_utc") or "")[:16].replace("T", " ")
-    path = str(prov.get("path") or prov.get("dataset") or "")
+    path = str(_subtitle(prov) or "")
     if len(path) > 95:
         path = "…" + path[-94:]
     return f"{when} UTC  ·  {path}"

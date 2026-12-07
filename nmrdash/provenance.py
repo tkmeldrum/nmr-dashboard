@@ -15,7 +15,7 @@ from . import __version__
 
 SCHEMA = 1
 PACKAGES = ("numpy", "scipy", "matplotlib", "emcee")
-ACQUISITION_KEYS = ("experiment", "expName", "echoTime", "nrEchoes", "nrPnts", "nrPntsT1", "nrPntsTau", "DELTA", "gradient", "dwellTime", "acqTime", "repTime", "nrScans",
+ACQUISITION_KEYS = ("experiment", "expName", "expNr", "echoTime", "nrEchoes", "nrPnts", "nrPntsT1", "nrPntsTau", "DELTA", "gradient", "dwellTime", "acqTime", "repTime", "nrScans",
                     "pulseLength", "amp90", "amp180", "b1Freq", "bandwidth", "rxGain", "rxPhase", "dataDirectory", "sequence_file", "source", "nucleus", "software", "record", "records", "array_label", "array_description",
                     "initDepth", "finalDepth", "stepSize", "nrSteps", "resolution", "probeHead", "usePhaseCycle", "echoShift")
 

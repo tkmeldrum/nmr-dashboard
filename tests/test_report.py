@@ -289,13 +289,34 @@ def test_acquisition_rows_list_the_instrument_settings_and_the_total_time():
            "b1Freq": 19.44, "bandwidth": 2000, "rxGain": 31, "initDepth": 1000, "finalDepth": 300, "stepSize": -20, "nrSteps": 36}
     rows = dict(report.acquisition_rows(acq))
     assert rows["Repetition time"] == "300 ms" and rows["Number of scans"] == "256" and rows["Pulse length"] == "2.25 µs"
-    assert rows["90° / 180° amplitude"] == "-10 / -4 dB" and rows["Acquisition time per echo"] == "49 µs"
+    assert rows["90° / 180° amplitude"] == "−10 / −4 dB" and rows["Acquisition time per echo"] == "49 µs"
     assert rows["Lift positions"].startswith("1000 → 300 µm, 36 positions")
     assert rows["Total experiment time"].startswith("46.1 min (2765 s)")                 # 36 positions x 300 ms x 256 scans
     assert "Total experiment time" not in dict(report.acquisition_rows({"echoTime": 100.0}))      # nothing is invented for a file that lacks the settings
 
 
-def test_footer_has_the_date_and_the_path_and_the_subtitle_is_the_path():
+def test_the_subtitle_is_expname_over_expnr_with_a_fallback():
+    assert report._subtitle({"acquisition": {"expName": "no_treatment_paper", "expNr": 4}, "path": "/x/4"}) == "no_treatment_paper/4"
+    assert report._subtitle({"acquisition": {"expName": "scan"}, "path": "/x/4"}) == "scan"
+    assert report._subtitle({"acquisition": {}, "path": "/x/y.tnt", "dataset": "y.tnt"}) == "/x/y.tnt"        # a Tecmag file has no expName
+
+
+def test_footer_has_the_date_and_the_path():
     prov = {"created_utc": "2026-12-07T14:22:03+00:00", "path": "/data/run/4", "dataset": "4"}
     assert report._footer(prov) == "2026-12-07 14:22 UTC  ·  /data/run/4"
+    assert report._footer({**prov, "acquisition": {"expName": "no_treatment_paper", "expNr": 4}}) == "2026-12-07 14:22 UTC  ·  no_treatment_paper/4"     # the same name as the subtitle
     assert report._footer({**prov, "path": "/" + "x" * 200}).count("…") == 1 and len(report._footer({**prov, "path": "/" + "x" * 200})) < 125
+
+
+def test_negative_numbers_get_a_real_minus_sign_but_words_and_dates_keep_their_hyphens():
+    assert report._minus("-10 / -4 dB") == "−10 / −4 dB" and report._minus("step -20 µm") == "step −20 µm"
+    assert report._minus("6.28e-3 [5.15e-3, 7.40e-3]") == "6.28e−3 [5.15e−3, 7.40e−3]"
+    assert report._minus("2026-12-07 14:22 UTC, no-treatment, kea-t2d_clean") == "2026-12-07 14:22 UTC, no-treatment, kea-t2d_clean"
+    assert dict(report.acquisition_rows({"amp90": -10, "amp180": -4, "initDepth": 1000, "finalDepth": 300, "nrSteps": 36, "stepSize": -20}))["Lift positions"].endswith("step −20 µm")
+
+
+def test_report_images_are_embedded_at_full_resolution(reports):
+    pdf = reports["cpmg"][3]
+    import re
+    widths = [int(w) for w in re.findall(rb"/Width (\d+)", pdf)]
+    assert widths and max(widths) >= 1500                                                # a 300 dpi figure keeps its pixels (resampled at 72 dpi it would be under 600)
