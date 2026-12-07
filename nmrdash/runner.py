@@ -146,7 +146,7 @@ def run_dataset(folder, params=None, *, params_text=None, params_path=None, rel_
         (out_dir / "params_used.toml").write_text(P.dump_toml(p, header=f"Resolved and used for: {row['dataset']}\nOriginal params file: {params_path or '(defaults)'}"))
         files.append("params_used.toml")
         names = files + ["provenance.json", "summary.md"] + (["report.pdf"] if out_cfg["report"] else [])
-        prov = provenance.build(folder, settings, options, params_text=text, params_path=params_path, command=command, dataset=row["dataset"],
+        prov = provenance.build(folder, settings, options, params_text=text, params_path=params_path, command=command, dataset=row["dataset"], path=str((tnt or folder).resolve()),
                                 acquisition=info["params_all"], notes=warnings, outputs=names,
                                 **({"input_names": (tnt.name,), "modified_ms": pipeline._STATE["source"]["timestamp_ms"]} if tnt else {}))
         (out_dir / "provenance.json").write_text(json.dumps(prov, indent=2, default=str))

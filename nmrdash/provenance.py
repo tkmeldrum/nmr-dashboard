@@ -16,7 +16,8 @@ from . import __version__
 SCHEMA = 1
 PACKAGES = ("numpy", "scipy", "matplotlib", "emcee")
 ACQUISITION_KEYS = ("experiment", "expName", "echoTime", "nrEchoes", "nrPnts", "nrPntsT1", "nrPntsTau", "DELTA", "gradient", "dwellTime", "acqTime", "repTime", "nrScans",
-                    "pulseLength", "amp90", "amp180", "b1Freq", "bandwidth", "rxGain", "rxPhase", "dataDirectory", "sequence_file", "source", "nucleus", "software", "record", "records", "array_label", "array_description")
+                    "pulseLength", "amp90", "amp180", "b1Freq", "bandwidth", "rxGain", "rxPhase", "dataDirectory", "sequence_file", "source", "nucleus", "software", "record", "records", "array_label", "array_description",
+                    "initDepth", "finalDepth", "stepSize", "nrSteps", "resolution", "probeHead", "usePhaseCycle", "echoShift")
 
 
 def sha256(path, chunk=1 << 20):
@@ -75,7 +76,7 @@ def file_record(path, label=None):
             "modified_utc": datetime.datetime.fromtimestamp(st.st_mtime, datetime.timezone.utc).isoformat(timespec="seconds")}
 
 
-def build(data_dir, settings, options=None, *, params_text=None, params_path=None, command=None, dataset=None,
+def build(data_dir, settings, options=None, *, params_text=None, params_path=None, command=None, dataset=None, path=None,
           acquisition=None, notes=None, extra=None, outputs=None, input_names=("acqu.par", "data.2d", "data.dat", "data2D_Cp.2d", "data2D.dat", "DiffAxis.dat", "T2Axis.dat"), modified_ms=None):
     """Assemble the record.
 
@@ -93,6 +94,14 @@ def build(data_dir, settings, options=None, *, params_text=None, params_path=Non
             if name == main and modified_ms:
                 rec["modified_utc"] = datetime.datetime.fromtimestamp(modified_ms / 1000, datetime.timezone.utc).isoformat(timespec="seconds")
             inputs.append(rec)
+    for pos in sorted(data_dir.glob("*-position.1d")):                       # a CPMG profiles scan (CPMGFast): <name>.2d and <name>-position.1d
+        data = pos.with_name(pos.name[: -len("-position.1d")] + ".2d")
+        for f in (data, pos):
+            if f.is_file() and f.name not in {i["name"] for i in inputs}:
+                rec = file_record(f)
+                if f == data and modified_ms:
+                    rec["modified_utc"] = datetime.datetime.fromtimestamp(modified_ms / 1000, datetime.timezone.utc).isoformat(timespec="seconds")
+                inputs.append(rec)
     acq = {k: acquisition[k] for k in ACQUISITION_KEYS if acquisition and k in acquisition}
     opts = options or {}
     seeds = {k: opts[k].get("seed") for k in ("mcmc", "bootstrap") if opts.get(k, {}).get("enabled")}
@@ -100,6 +109,7 @@ def build(data_dir, settings, options=None, *, params_text=None, params_path=Non
         "schema": SCHEMA,
         "created_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "dataset": dataset or str(data_dir),
+        "path": path or dataset or str(data_dir),                                 # where the data are (the folder or .tnt file); in the browser only the name the page knows
         "nmrdash": nmrdash_build(),
         "environment": environment(),
         "command": command,

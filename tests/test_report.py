@@ -75,7 +75,7 @@ def test_each_kind_gives_a_valid_letter_pdf_of_two_to_four_pages(reports, key):
     assert pdf[:5] == b"%PDF-" and pdf.rstrip().endswith(b"%%EOF")
     assert 2 <= len(pages) <= 4 and pdf_pages(pdf) == len(pages)
     assert re.search(rb"/MediaBox \[ 0 0 612 792 \]", pdf)                                # US Letter
-    assert len(pdf) < 2_000_000
+    assert len(pdf) < 6_000_000                                                          # 300 dpi figures
 
 
 def test_the_cpmg_report_says_what_was_done_and_found(reports):
@@ -83,9 +83,9 @@ def test_the_cpmg_report_says_what_was_done_and_found(reports):
     text = all_text(blocks)
     me = res["multiexp"]["selected"]
     for needle in ("Spinlab Data Analysis Report", "kea_cpmg_snr100", "Settings", "integrate each echo", "Exponential fit", F.fmt_sci(me["components"][0]["T2"]), "ILT",
-                   "Uncertainty: methods compared", "MCMC: 24 walkers", "Bootstrap: 20 replicates", "Warnings and notes", "How these numbers were obtained", "Provenance", "SHA-256", "Provided as is"):
+                   "Uncertainty: methods compared", "MCMC: 24 walkers", "Bootstrap: 20 replicates", "Warnings and notes", "Acquisition", "Provenance", "SHA-256", "Provided as is"):
         assert needle in text, needle
-    assert "exp(−t / T₂)" in text                                                       # the equations that apply are listed
+    assert "How these numbers were obtained" not in text                                 # the methods section is not in every report
     assert text.index("Settings") < text.index("Exponential fit") < text.index("Warnings and notes") < text.index("Provenance")   # page 1 content first, provenance last
 
 
@@ -103,7 +103,6 @@ def test_the_t2d_report_has_the_model_the_b_values_and_the_bound(reports):
     for needle in ("Few-population model", "G = 23.67 T/m", "b-values calculated", "Regularised map: regions", "(bound)", "D at the low limit", "Uncertainty: methods compared",
                    "T₂–D correlation", "only", "Figures"):
         assert needle in text or needle in "".join(b.get("caption") or "" for b in blocks if b["type"] == "image"), needle
-    assert "nmrdash/physics.py" in text and "b = (γG)² · τ² · (Δ + 2τ/3)" in text
 
 
 def test_the_t1_and_ft_reports_have_their_own_sections(reports):
@@ -283,3 +282,20 @@ def test_the_arrayed_batch_report_carries_the_fit_table(tmp_path):
     (cpmg,) = [b for b in blocks if b["type"] == "table"]
     assert len(cpmg["rows"]) == 6 and [r[0].split("\n")[1] for r in cpmg["rows"]][0] == "90°: 10, 180°: 20"
     assert (bdir / "batch_report.pdf").read_bytes()[:5] == b"%PDF-"
+
+
+def test_acquisition_rows_list_the_instrument_settings_and_the_total_time():
+    acq = {"echoTime": 86.75, "nrEchoes": 64, "repTime": 300, "nrScans": 256, "nrPnts": 98, "dwellTime": 0.5, "pulseLength": 2.25, "amp90": -10, "amp180": -4,
+           "b1Freq": 19.44, "bandwidth": 2000, "rxGain": 31, "initDepth": 1000, "finalDepth": 300, "stepSize": -20, "nrSteps": 36}
+    rows = dict(report.acquisition_rows(acq))
+    assert rows["Repetition time"] == "300 ms" and rows["Number of scans"] == "256" and rows["Pulse length"] == "2.25 µs"
+    assert rows["90° / 180° amplitude"] == "-10 / -4 dB" and rows["Acquisition time per echo"] == "49 µs"
+    assert rows["Lift positions"].startswith("1000 → 300 µm, 36 positions")
+    assert rows["Total experiment time"].startswith("46.1 min (2765 s)")                 # 36 positions x 300 ms x 256 scans
+    assert "Total experiment time" not in dict(report.acquisition_rows({"echoTime": 100.0}))      # nothing is invented for a file that lacks the settings
+
+
+def test_footer_has_the_date_and_the_path_and_the_subtitle_is_the_path():
+    prov = {"created_utc": "2026-12-07T14:22:03+00:00", "path": "/data/run/4", "dataset": "4"}
+    assert report._footer(prov) == "2026-12-07 14:22 UTC  ·  /data/run/4"
+    assert report._footer({**prov, "path": "/" + "x" * 200}).count("…") == 1 and len(report._footer({**prov, "path": "/" + "x" * 200})) < 125

@@ -461,20 +461,23 @@ def raw_figure(raw, kind="cpmg", titles=True):
     t = np.asarray(raw["echo_time_s"], float)
     re, im = np.asarray(raw["real"], float), np.asarray(raw["imag"], float)
     mag = np.hypot(re, im)
+    prof = bool(raw.get("profiles"))                            # a profiles scan: the "points" are lift positions, +z (towards the magnet) at the bottom
+    pts = np.asarray(raw["z_um"], float) if prof else np.arange(1, mag.shape[0] + 1)
     fig = plt.figure(figsize=(10.5, 7))
     gs = fig.add_gridspec(2, 2)
     ax = fig.add_subplot(gs[0, :])
-    m = ax.pcolormesh(t, np.arange(1, mag.shape[0] + 1), mag, shading="auto", cmap="viridis")
+    m = ax.pcolormesh(t, pts, mag, shading="auto", cmap="viridis")
     fig.colorbar(m, ax=ax, label="|S|")
     ax.set_xlabel("Echo time (s)")
-    ax.set_ylabel("Point within echo")
+    ax.set_ylabel("z (µm)" if prof else "Point within echo")
+    if prof:
+        ax.invert_yaxis()
     ref = min(1, mag.shape[1] - 1)                              # the second echo: the first can be distorted
-    pts = np.arange(1, mag.shape[0] + 1)
     ax2 = fig.add_subplot(gs[1, 0])
     ax2.plot(pts, re[:, ref], color=_BLUE, lw=1.2, label="real")
     ax2.plot(pts, im[:, ref], color=_ORANGE, lw=1.2, label="imaginary")
     ax2.plot(pts, mag[:, ref], color=_GREEN, lw=1.2, label="magnitude")
-    ax2.set_xlabel("Point within echo")
+    ax2.set_xlabel("z (µm)" if prof else "Point within echo")
     ax2.set_ylabel("Signal (arb.)")
     ax2.legend(frameon=False)
     _sci_axis(ax2)
@@ -485,8 +488,8 @@ def raw_figure(raw, kind="cpmg", titles=True):
     _sci_axis(ax3)
     if titles:
         ax.set_title("Echo magnitude")
-        ax2.set_title(f"Echo {ref + 1}")
-        ax3.set_title("Summed echo decay (phased real part)")
+        ax2.set_title(f"Profile at echo {ref + 1}" if prof else f"Echo {ref + 1}")
+        ax3.set_title("Decay summed over all positions (phased real part)" if prof else "Summed echo decay (phased real part)")
     fig.tight_layout()
     return fig
 

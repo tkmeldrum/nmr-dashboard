@@ -5,12 +5,13 @@ how the numbers were obtained (the physics and estimation relations that apply) 
 blocks (compose), flowed onto pages (paginate), and only then drawn (render), so the text can be checked without drawing anything.
 """
 import base64
+import datetime
 import io
 import textwrap
 
 import numpy as np
 
-from . import figures, formatting as F, inference, physics
+from . import figures, formatting as F
 
 PAGE_W, PAGE_H = 8.5, 11.0                   # US Letter, inches
 MARGIN = 0.65
@@ -18,7 +19,7 @@ CONTENT_W = PAGE_W - 2 * MARGIN
 FOOTER_H = 0.4
 CONTENT_H = PAGE_H - 2 * MARGIN - FOOTER_H
 MAX_PAGES = 4
-FIG_DPI = 170
+FIG_DPI = 300                                  # figures are raster images in the PDF: sharp at 300 dpi
 SIZES = {"title": 17, "h2": 11.5, "para": 8.6, "note": 7.8, "table": 8.0, "footer": 7.2}
 LOGO_H = 0.5                                 # inches; sits in the top margin, right-aligned with the content
 INK, MUTED, RULE, SHADE, WARN = "#1a1a1a", "#5a6270", "#c9ced6", "#f1f3f6", "#b45309"
@@ -368,14 +369,83 @@ def _header(res, prov, kind):
     tecmag = acq.get("source") == "tecmag"
     if tecmag:
         experiment = f"{experiment} (Tecmag: {acq.get('sequence_file') or '?'})"
-    analysis = {"t1": "saturation recovery", "t2d": "T₂–D correlation (2D inversion and few-population model)", "ft": "FT of each echo (signal vs position)",
+    analysis = {"t1": "saturation recovery", "t2d": "T₂–D correlation (2D inversion and few-population model)",
+                "ft": "position profiles (a CPMG at each lift position)" if (res.get("ft") or {}).get("profiles") else "FT of each echo (signal vs position)",
                 "integrate": "each echo integrated"}.get(res.get("mode") if res.get("mode") in ("t1", "t2d", "ft") else "integrate")
     when = next((f["modified_utc"] for f in prov["inputs"] if f["name"] in ("data.2d", "data2D_Cp.2d", "data2D.dat", "data.dat") or f["name"].lower().endswith((".tnt", ".2d"))), None)
     nm = prov.get("nmrdash", {})
-    blocks = [title("Spinlab Data Analysis Report", prov.get("dataset")),
+    blocks = [title("Spinlab Data Analysis Report", prov.get("path") or prov.get("dataset")),
               table(None, [["Sequence", f"{experiment}", "Data acquired" if tecmag else "Data written", when or "unknown"], ["Analysis", analysis, "Processed", prov.get("created_utc", "?")],
                            ["Tool", f"nmrdash {nm.get('version', '?')} ({(nm.get('commit') or 'unknown')[:10]})", "Dataset file" if tecmag else "Dataset folder", prov.get("dataset") or "?"]], [1.0, 2.6, 1.0, 2.6], size="note")]
     return blocks
+
+
+def _duration(seconds):
+    seconds = float(seconds)
+    if seconds < 90:
+        return f"{seconds:.0f} s"
+    if seconds < 5400:
+        return f"{seconds / 60:.1f} min ({seconds:.0f} s)"
+    return f"{seconds / 3600:.2f} h ({seconds / 60:.0f} min)"
+
+
+def acquisition_rows(acq, res=None):
+    """[(label, value)] of the instrument settings that were read from the file, in a fixed order; settings the file does not hold are left out.
+
+    The total experiment time is repetition time x scans x the number of indirect points (lift positions, T1 delays or diffusion delays); it leaves out any overhead such as moving the lift.
+    """
+    g = lambda k: acq.get(k)
+    num = lambda v: v is not None and not isinstance(v, (str, list, dict, bool))
+    rows = []
+
+    def add(label, value, unit=""):
+        if value is not None and value != "":
+            rows.append((label, f"{F.fmt(value, 5) if isinstance(value, (int, float)) and not isinstance(value, bool) else value}{(' ' + unit) if unit else ''}"))
+    add("Echo time", g("echoTime") if num(g("echoTime")) else None, "µs")
+    add("Number of echoes", g("nrEchoes"))
+    add("Repetition time", g("repTime") if num(g("repTime")) else None, "ms")
+    add("Number of scans", g("nrScans"))
+    add("Points per echo", g("nrPnts"))
+    add("Dwell time", g("dwellTime") if num(g("dwellTime")) else None, "µs")
+    if num(g("nrPnts")) and num(g("dwellTime")):
+        t_us = float(g("nrPnts")) * float(g("dwellTime"))
+        add("Acquisition time per echo", f"{F.fmt(t_us / 1000, 4)} ms" if t_us >= 1000 else f"{F.fmt(t_us, 4)} µs")
+    if num(g("pulseLength")):
+        add("Pulse length", g("pulseLength"), "µs")
+    if num(g("amp90")) and num(g("amp180")):
+        add("90° / 180° amplitude", f"{F.fmt(g('amp90'), 4)} / {F.fmt(g('amp180'), 4)} dB")
+    add("B1 frequency", g("b1Freq") if num(g("b1Freq")) else None, "MHz")
+    add("Bandwidth", g("bandwidth") if num(g("bandwidth")) else None, "kHz")
+    add("Receiver gain", g("rxGain") if num(g("rxGain")) else None, "dB")
+    add("Probe head", g("probeHead") if isinstance(g("probeHead"), str) else None)
+    if num(g("initDepth")) and num(g("finalDepth")) and num(g("nrSteps")):                       # a CPMG profiles scan: where the lift went
+        add("Lift positions", f"{F.fmt(g('initDepth'), 5)} → {F.fmt(g('finalDepth'), 5)} µm, {int(g('nrSteps'))} positions" + (f", step {F.fmt(g('stepSize'), 4)} µm" if num(g("stepSize")) else ""))
+    add("Nr. of T1 delays", g("nrPntsT1"))
+    add("Nr. of diffusion delays", g("nrPntsTau"))
+    add("Diffusion time Δ", g("DELTA") if num(g("DELTA")) else None, "ms")
+    if num(g("repTime")) and num(g("nrScans")):
+        n_ind = (g("nrSteps") if num(g("initDepth")) and num(g("nrSteps")) else g("nrPntsT1") if num(g("nrPntsT1")) else g("nrPntsTau") if num(g("nrPntsTau")) else 1)
+        total = float(g("repTime")) * 1e-3 * float(g("nrScans")) * float(n_ind)
+        add("Total experiment time", _duration(total) + (f" ({int(n_ind)} × {F.fmt(float(g('repTime')) * 1e-3 * float(g('nrScans')), 4)} s)" if n_ind > 1 else ""))
+    return rows
+
+
+def _acquisition_blocks(prov, res):
+    rows = acquisition_rows(prov.get("acquisition", {}), res)
+    if not rows:
+        return []
+    half = (len(rows) + 1) // 2
+    left, right = rows[:half], rows[half:] + [("", "")] * (half - len(rows[half:]))
+    return [h2("Acquisition"), table(None, [[a, b, c, d] for (a, b), (c, d) in zip(left, right)], [1.55, 2.05, 1.55, 2.05], size="note")]
+
+
+def _footer(prov):
+    """Left side of the page footer: when the report was made and where the data are (a long path keeps its end)."""
+    when = (prov.get("created_utc") or "")[:16].replace("T", " ")
+    path = str(prov.get("path") or prov.get("dataset") or "")
+    if len(path) > 95:
+        path = "…" + path[-94:]
+    return f"{when} UTC  ·  {path}"
 
 
 def _component_table(res, sym):
@@ -396,7 +466,7 @@ def _component_table(res, sym):
 
 def _compose_decay(res, prov, mcmc, boot, raw, style, kind):
     sym = "T1" if res.get("mode") == "t1" else "T2"
-    B = _header(res, prov, kind)
+    B = _header(res, prov, kind) + _acquisition_blocks(prov, res)
     B += [h2("Settings"), table(None, [[a, b] for a, b in _settings_rows(res, prov)], [1.5, 5.7])]
     B += _component_table(res, sym)
     cmp_ = (res.get("multiexp") or {}).get("comparison") or []
@@ -447,7 +517,7 @@ def _compose_decay(res, prov, mcmc, boot, raw, style, kind):
 
 def _compose_t2d(res, prov, mcmc, boot, raw, style, kind):
     t = res["t2d"]
-    B = _header(res, prov, kind)
+    B = _header(res, prov, kind) + _acquisition_blocks(prov, res)
     B += [h2("Settings"), table(None, [[a, b] for a, b in _settings_rows(res, prov)], [1.5, 5.7])]
     bi, bc = t["b_info"], t["b_check"]
     shape = next((c for c in bc["compared"] if c["kind"] == "shape" and c["value"] is not None), None)
@@ -484,26 +554,6 @@ def _compose_t2d(res, prov, mcmc, boot, raw, style, kind):
     return B
 
 
-# which registry entries apply to which analysis (ids from physics.MODELS and inference.METHODS)
-_APPLIES = {"cpmg": ("exp_decay", "multi_exp", "kernels", "phasing", "noise", "fit_quality", "criteria", "interval", "regularisation"),
-            "ft": ("exp_decay", "multi_exp", "kernels", "position", "phasing", "noise", "fit_quality", "criteria", "interval", "regularisation"),
-            "t1": ("saturation", "fit_quality", "criteria", "interval"),
-            "t2d": ("exp_decay", "diffusion", "b_value", "t2d", "kernels", "resolvable", "phasing", "noise", "fit_quality", "criteria", "interval", "regularisation")}
-
-
-def _method_blocks(res, prov):
-    mode = res.get("mode")
-    kind = "t1" if mode == "t1" else "t2d" if mode == "t2d" else "ft" if mode == "ft" else "cpmg"
-    entries = {m["id"]: m for m in physics.MODELS + inference.METHODS}
-    rows = [[entries[i]["name"], entries[i]["equation"]] for i in _APPLIES[kind] if i in entries]
-    B = [h2("How these numbers were obtained"),
-         para("The relations the analysis assumes (the code for each is listed on the tool's physics page and lives in nmrdash/physics.py and nmrdash/inference.py):", size="note", color=MUTED),
-         table(["relation", "equation"], rows, [2.4, 4.8], size="note"),
-         para("Not modelled: restricted diffusion or a distribution of D within a population; non-exponential relaxation and exchange between populations; finite pulse lengths; "
-              "diffusion during the CPMG echo train in the static gradient (the fitted T₂ is the apparent T₂).", size="note", color=MUTED)]
-    return B
-
-
 def _provenance_blocks(prov):
     from . import provenance
     inputs = [[f["name"], f"{f['bytes']:,} bytes", f["sha256"][:16] + "…", f.get("modified_utc", "")] for f in prov["inputs"]]
@@ -517,15 +567,14 @@ def compose(res, prov, mcmc=None, boot=None, raw=None, style=None):
     """The report as a list of blocks (no drawing)."""
     kind = res.get("mode")
     B = (_compose_t2d if kind == "t2d" else _compose_decay)(res, prov, mcmc, boot, raw, style, kind)
-    return B + _method_blocks(res, prov) + _provenance_blocks(prov)
+    return B + _provenance_blocks(prov)
 
 
 def build(res, prov, mcmc=None, boot=None, raw=None, style=None):
     """The PDF bytes for one analysis. res, prov, mcmc, boot are the JSON-like dicts the pipeline returns; raw is the Raw data tab's content."""
     blocks = compose(res, prov, mcmc, boot, raw, style)
     pages, scale = fit(blocks)
-    nm = prov.get("nmrdash", {})
-    return render(pages, scale, f"nmrdash {nm.get('version', '?')} ({(nm.get('commit') or 'unknown')[:10]})  ·  {prov.get('dataset')}", f"Spinlab Data Analysis Report: {prov.get('dataset')}")
+    return render(pages, scale, _footer(prov), f"Spinlab Data Analysis Report: {prov.get('dataset')}")
 
 
 # ── a batch of datasets ──────────────────────────────────────────────────────
@@ -642,4 +691,4 @@ def build_batch(rows, params, root_name, t0=None, params_text=None):
     B.append(para("Each dataset has its own report (report.pdf) in its processed_… folder, with the settings used, the full numbers, the figures and the provenance. Provided as is, without warranty; "
                   "check results independently before relying on them.", size="note", color=MUTED))
     pages, scale = fit(B, max_pages=60)
-    return render(pages, scale, f"Spinlab batch report  ·  {root_name}  ·  nmrdash {__import__('nmrdash').__version__}", f"Spinlab Batch Data Analysis Report: {root_name}")
+    return render(pages, scale, _footer({"created_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"), "path": root_name}), f"Spinlab Batch Data Analysis Report: {root_name}")

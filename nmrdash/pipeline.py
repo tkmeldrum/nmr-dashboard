@@ -654,7 +654,7 @@ def _provenance_record(page=None, options=None, outputs=None):
     if page.get("uncertainty"):
         extra["uncertainty_runs"] = page["uncertainty"]
     names = {"input_names": (src["file"],)} if src.get("file") else {}
-    return provenance.build(src["dir"], pr["settings"], options or {}, params_text=text, command=None, dataset=page.get("dataset"),
+    return provenance.build(src["dir"], pr["settings"], options or {}, params_text=text, command=None, dataset=page.get("dataset"), path=page.get("path"),
                             acquisition=_STATE["params"], notes=notes, extra=extra or None, outputs=outputs, modified_ms=src["timestamp_ms"], **names), text
 
 
